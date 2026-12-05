@@ -16,9 +16,8 @@
 //   .html — extrai as linhas da primeira <table id="lista"> da relação
 //           "Relação de Corretores e Imobiliárias credenciados CAIXA" (th como
 //           cabeçalho; colunas mapeadas por nome, com fallback posicional).
-//   .xlsx — ZIP (XLSX) lido sem lib externa: entradas (1)/(2) descomprimidas
-//           pelo Inflater nativo do Go (java.util.zip.Inflater com raw=true),
-//           sharedStrings.xml para textos, sheet1.xml para as células.
+//   .xlsx — NÃO suportado nesta runtime (JSVM/goja não tem java.util.zip para
+//           descomprimir o ZIP interno); responde 400 pedindo CSV/HTML.
 //
 // Mapeamento (nomes aceitos no cabeçalho, sem acento/caixa/espaço):
 //   email: e-mail / email / e_mail / e mail  (obrigatório)
@@ -119,8 +118,12 @@ routerAdd('POST', '/backend/v1/appmeulugar/admin/import-contacts', (e) => {
     return v
   }
 
+  // As chaves em inglês ('name', 'phone', 'state', 'city') entram nas listas
+  // porque é assim que buildRowsWithoutHeader rotula as colunas inferidas de um
+  // CSV SEM cabeçalho — sem elas, o pick() descartava nome/telefone/UF/cidade.
   var EMAIL_HEADERS = ['email', 'e mail', 'e mail contato', 'e mail comercial', 'mail']
   var NAME_HEADERS = [
+    'name',
     'nome',
     'nome do corretor',
     'nome corretor',
@@ -129,9 +132,10 @@ routerAdd('POST', '/backend/v1/appmeulugar/admin/import-contacts', (e) => {
     'razao social',
     'razao social nome',
   ]
-  var UF_HEADERS = ['uf', 'uf creci', 'estado', 'uf da imobiliaria']
+  var UF_HEADERS = ['state', 'uf', 'uf creci', 'estado', 'uf da imobiliaria']
   var CRECI_HEADERS = ['creci', 'numero do creci', 'n creci', 'creci numero']
   var PHONE_HEADERS = [
+    'phone',
     'telefone',
     'telefone 1',
     'telefone1',
@@ -140,7 +144,7 @@ routerAdd('POST', '/backend/v1/appmeulugar/admin/import-contacts', (e) => {
     'telefone contato',
     'whatsapp',
   ]
-  var CITY_HEADERS = ['cidade', 'municipio', 'localidade']
+  var CITY_HEADERS = ['city', 'cidade', 'municipio', 'localidade']
   var OPTOUT_HEADERS = ['descadastrar', 'opt out', 'optout', 'nao enviar', 'unsubscribe']
 
   // A primeira linha do CSV parece cabeçalho? Cabeçalho = alguma célula casa
@@ -184,10 +188,13 @@ routerAdd('POST', '/backend/v1/appmeulugar/admin/import-contacts', (e) => {
   function cellIsPhone(v) {
     var s = String(v || '').trim()
     if (!s || s === '-') return false
-    var d = onlyDigits(s)
-    if (d.length < 8 || d.length > 11) return false
-    // DDD + hífen: "11-9xxxxxxxx" (o "-" entra na heurística do usuário)
-    return /^-?\d{1,3}-?\d{7,9}$/.test(s.replace(/^(\d)/, '$1')) || /^\d{2,3}-\d{7,9}$/.test(s)
+    // Aceita os formatos brasileiros comuns: "(21) 97777-6666", "21 97777-6666",
+    // "21-97777-6666", "+55 (21) 97777-6666" e dígitos puros (DDD + número).
+    // Após remover pontuação/espaços, deve sobrar só dígitos (10 a 13 com +55).
+    var t = s.replace(/[\s().\/-]/g, '')
+    if (t.charAt(0) === '+') t = t.slice(1)
+    if (!/^\d+$/.test(t)) return false
+    return t.length >= 10 && t.length <= 13
   }
 
   function cellIsUf(v) {
@@ -199,7 +206,8 @@ routerAdd('POST', '/backend/v1/appmeulugar/admin/import-contacts', (e) => {
   function cellIsCreci(v) {
     var s = String(v || '').trim()
     if (!s || s === '-') return false
-    return /^\d{1,10}$/.test(s)
+    // Aceita "065432-F", "065432F", "3804" (numérico puro) e "12345-FJ".
+    return /^\d{1,10}(-?[A-Za-z]{1,2})?$/.test(s)
   }
 
   function cellIsEmailLike(v) {
@@ -213,6 +221,8 @@ routerAdd('POST', '/backend/v1/appmeulugar/admin/import-contacts', (e) => {
     var colPhone = -1
     var colUf = -1
     var colCreci = -1
+    var colName = -1
+    var colCity = -1
     var textCols = [] // índices de colunas textuais, na ordem
 
     // Passada 1: decide o papel de cada coluna pela maioria/primeira ocorrência.
@@ -325,19 +335,45 @@ routerAdd('POST', '/backend/v1/appmeulugar/admin/import-contacts', (e) => {
   if (!uploaded) {
     throw new BadRequestError('Envie um arquivo (campo "file"): CSV, HTML ou XLSX.')
   }
-  // Lê o conteúdo binário do Reader (io.Reader.Read até EOF).
+  // Lê o conteúdo binário do Reader. A runtime é goja (JSVM do PocketBase): NÃO
+  // existe o global "java" (GraalVM), então java.lang.reflect.Array lançava
+  // ReferenceError e o catch convertia TUDO em "Não foi possível ler o arquivo
+  // enviado." — inclusive CSVs perfeitamente válidos. Aqui usamos Uint8Array
+  // (o reader.read do Go aceita) e, como fallback, o global toBytes (v0.29+).
   var bytes = []
+  var readErr = ''
   try {
     var reader = uploaded.reader.open()
-    var rbuf = java.lang.reflect.Array.newInstance(java.lang.Byte.TYPE, 65536)
+    var CHUNK = 65536
     while (true) {
-      var rn = reader.read(rbuf)
-      if (rn <= 0) break
-      for (var rb = 0; rb < rn; rb++) bytes.push(rbuf[rb] & 0xff)
+      var u8 = new Uint8Array(CHUNK)
+      var rn = reader.read(u8)
+      if (rn === undefined || rn === null || rn <= 0) break
+      for (var rb = 0; rb < rn; rb++) bytes.push(u8[rb])
+      if (bytes.length > 33554432) break // teto de 32MB
     }
-    reader.close()
+    try {
+      reader.close()
+    } catch (_) {}
   } catch (errRead) {
-    throw new BadRequestError('Não foi possível ler o arquivo enviado.')
+    readErr = String(errRead && errRead.message ? errRead.message : errRead)
+    bytes = []
+  }
+  if (bytes.length === 0) {
+    // Fallback: global JSVM toBytes(reader, maxBytes) → array 0–255.
+    try {
+      var reader2 = uploaded.reader.open()
+      bytes = toBytes(reader2, 33554432)
+      try {
+        reader2.close()
+      } catch (_) {}
+    } catch (err2) {
+      var fbErr = String(err2 && err2.message ? err2.message : err2)
+      throw new BadRequestError(
+        'Não foi possível ler o arquivo enviado.' +
+          (readErr || fbErr ? ' (' + (readErr || fbErr) + ')' : ''),
+      )
+    }
   }
   if (bytes.length === 0) {
     throw new BadRequestError('Arquivo vazio.')
@@ -496,6 +532,11 @@ routerAdd('POST', '/backend/v1/appmeulugar/admin/import-contacts', (e) => {
       throw new BadRequestError('Cabeçalho não encontrado na tabela do HTML.')
     }
   } else if (isXlsx) {
+    // Sem java.util.zip nesta runtime não há como descomprimir o ZIP interno do
+    // XLSX: responde com erro claro (400) em vez de estourar ReferenceError.
+    throw new BadRequestError(
+      'XLSX não é suportado nesta instância — salve a planilha como CSV (ou use o HTML da Caixa) e envie novamente.',
+    )
     // XLSX = ZIP: extrai as entradas com Inflater (raw, sem zlib header).
     function inflateRaw(data) {
       var inflater = new java.util.zip.Inflater(true)
