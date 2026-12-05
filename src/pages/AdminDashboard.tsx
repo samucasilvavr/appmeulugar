@@ -17,13 +17,13 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import {
-  getImportedContacts,
   createImportedContact,
   updateContactStatus,
   getNotificationLogs,
   getEmailTemplates,
   updateEmailTemplate,
   importContactsFile,
+  getImportedContactsPage,
 } from '@/services/admin'
 import type { EmailTemplateRecord } from '@/types/database'
 import { Mail, DatabaseBackup } from 'lucide-react'
@@ -74,7 +74,7 @@ export default function AdminDashboard() {
   const [csvSource, setCsvSource] = useState('Importação Feirão 2025')
   const [importing, setImporting] = useState(false)
 
-  // File import (CSV / HTML da Caixa / XLSX) via rota backend
+  // File import (CSV / HTML da Caixa) via rota backend
   const [importFile, setImportFile] = useState<File | null>(null)
   const [fileImporting, setFileImporting] = useState(false)
   const [fileImportResult, setFileImportResult] = useState<{
@@ -92,6 +92,37 @@ export default function AdminDashboard() {
   // Contatos importados: edição total e alternância de autorização
   const [editingContact, setEditingContact] = useState<ImportedContactRecord | null>(null)
   const [togglingContactId, setTogglingContactId] = useState<string | null>(null)
+
+  // Paginação/busca dos contatos importados (coleção pode passar de 1.000 registros)
+  const [contactsTotal, setContactsTotal] = useState(0)
+  const [contactsPage, setContactsPage] = useState(1)
+  const [contactsTotalPages, setContactsTotalPages] = useState(1)
+  const [contactsLoading, setContactsLoading] = useState(false)
+  const [contactSearch, setContactSearch] = useState('')
+  const [contactSearchInput, setContactSearchInput] = useState('')
+
+  const loadContacts = React.useCallback(
+    async (page = 1, search = contactSearch) => {
+      setContactsLoading(true)
+      try {
+        const res = await getImportedContactsPage(page, 200, search)
+        setContacts(res.items)
+        setContactsPage(res.page)
+        setContactsTotal(res.totalItems)
+        setContactsTotalPages(Math.max(res.totalPages, 1))
+      } catch (err) {
+        console.error('Erro ao carregar contatos importados:', err)
+        toast({
+          title: 'Erro ao carregar contatos',
+          description: getErrorMessage(err),
+          variant: 'destructive',
+        })
+      } finally {
+        setContactsLoading(false)
+      }
+    },
+    [contactSearch, toast],
+  )
 
   const handleToggleContact = async (contact: ImportedContactRecord) => {
     const next = contact.authorization_status === 'autorizado' ? 'pendente' : 'autorizado'
@@ -152,9 +183,8 @@ export default function AdminDashboard() {
       const interestsRes = await getInterests('', '-created', 100)
       setInterests(interestsRes)
 
-      // 4. Contacts
-      const contactsRes = await getImportedContacts()
-      setContacts(contactsRes)
+      // 4. Contacts (primeira página; demais páginas sob demanda na paginação)
+      await loadContacts(contactsPage)
 
       // 5. Notification Logs
       const logsRes = await getNotificationLogs()
@@ -183,6 +213,7 @@ export default function AdminDashboard() {
     }
     loadData()
     loadTemplates()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user, isAuthenticated])
 
   const handleUpdateCreci = async (brokerId: string, newStatus: 'aprovado' | 'rejeitado') => {
@@ -417,7 +448,7 @@ export default function AdminDashboard() {
           </TabsTrigger>
           <TabsTrigger value="importacao" className="text-xs font-semibold gap-1.5">
             <FileSpreadsheet className="h-4 w-4 text-primary" />
-            Importar Contatos CSV/XLSX ({contacts.length})
+            Importar Contatos CSV/HTML ({contactsTotal})
           </TabsTrigger>
           <TabsTrigger value="notificacoes" className="text-xs font-semibold gap-1.5">
             <Bell className="h-4 w-4 text-amber-600" />
@@ -639,15 +670,16 @@ export default function AdminDashboard() {
                   Importar por ARQUIVO (recomendado)
                 </h4>
                 <p className="text-[11px] text-muted-foreground">
-                  Envie um arquivo <strong>CSV</strong>, <strong>HTML</strong> ou um{' '}
-                  <strong>XLSX</strong>. Duplicados (mesmo e-mail) são ignorados automaticamente e
-                  marcados com a origem "Lista pública de corretores" quando aplicável.
+                  Envie um arquivo <strong>CSV</strong> ou o <strong>HTML</strong> da lista de
+                  credenciados da Caixa Econômica Federal. Duplicados (mesmo e-mail) são ignorados
+                  automaticamente e marcados com a origem "Lista pública de corretores" quando
+                  aplicável.
                 </p>
               </div>
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
                 <Input
                   type="file"
-                  accept=".csv,text/csv,.html,.htm,.xlsx"
+                  accept=".csv,text/csv,.html,.htm"
                   onChange={(e) => {
                     const f = e.target.files?.[0] || null
                     setImportFile(f)
@@ -684,10 +716,47 @@ export default function AdminDashboard() {
           <Card className="shadow-sm border-border">
             <CardHeader className="p-4 pb-2">
               <CardTitle className="text-base font-bold">
-                Contatos Importados ({contacts.length})
+                Contatos Importados ({contactsTotal})
               </CardTitle>
             </CardHeader>
-            <CardContent className="p-0">
+            <CardContent className="p-0 space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-2 px-4 pt-4">
+                <div className="relative flex-1">
+                  <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    value={contactSearchInput}
+                    onChange={(e) => setContactSearchInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') loadContacts(1, contactSearchInput)
+                    }}
+                    placeholder="Buscar por nome ou e-mail..."
+                    className="h-8 pl-8 text-xs"
+                  />
+                </div>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={contactsLoading || !contactSearchInput.trim()}
+                  onClick={() => loadContacts(1, contactSearchInput)}
+                  className="h-8 text-[11px] shrink-0"
+                >
+                  Buscar
+                </Button>
+                {contactSearch && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={contactsLoading}
+                    onClick={() => {
+                      setContactSearchInput('')
+                      loadContacts(1, '')
+                    }}
+                    className="h-8 text-[11px] shrink-0"
+                  >
+                    Limpar
+                  </Button>
+                )}
+              </div>
               <Table>
                 <TableHeader>
                   <TableRow className="text-xs">
@@ -747,6 +816,35 @@ export default function AdminDashboard() {
                   ))}
                 </TableBody>
               </Table>
+              <div className="flex flex-col sm:flex-row items-center justify-between gap-2 px-4 pb-4">
+                <p className="text-[11px] text-muted-foreground">
+                  {contactsLoading
+                    ? 'Carregando...'
+                    : contacts.length === 0
+                      ? 'Nenhum contato encontrado.'
+                      : `Página ${contactsPage} de ${contactsTotalPages} • ${contacts.length} contato(s) nesta página`}
+                </p>
+                <div className="flex items-center gap-1.5">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={contactsLoading || contactsPage <= 1}
+                    onClick={() => loadContacts(contactsPage - 1)}
+                    className="h-7 text-[11px]"
+                  >
+                    Anterior
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={contactsLoading || contactsPage >= contactsTotalPages}
+                    onClick={() => loadContacts(contactsPage + 1)}
+                    className="h-7 text-[11px]"
+                  >
+                    Próxima
+                  </Button>
+                </div>
+              </div>
             </CardContent>
           </Card>
           <ContactEditDialog
@@ -755,7 +853,7 @@ export default function AdminDashboard() {
               if (!open) setEditingContact(null)
             }}
             onSaved={() => {
-              getImportedContacts().then(setContacts)
+              loadContacts(contactsPage)
             }}
           />
         </TabsContent>

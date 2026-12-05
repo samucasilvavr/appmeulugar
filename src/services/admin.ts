@@ -207,17 +207,43 @@ export async function importContactsFile(file: File): Promise<ImportContactsResu
   }
 }
 
-export async function getImportedContacts(): Promise<ImportedContactRecord[]> {
+export interface ImportedContactsPage {
+  items: ImportedContactRecord[]
+  page: number
+  perPage: number
+  totalItems: number
+  totalPages: number
+}
+
+// Listagem paginada dos contatos importados (a coleção pode passar de 1.000
+// registros; o PocketBase limita cada página via getList). Busca opcional por
+// e-mail ou nome.
+export async function getImportedContactsPage(
+  page = 1,
+  perPage = 200,
+  search = '',
+): Promise<ImportedContactsPage> {
   try {
-    const records = await pb
+    const term = search.trim()
+    const filter = term
+      ? `(email ~ "${term.replace(/"/g, '\\"')}" || name ~ "${term.replace(/"/g, '\\"')}")`
+      : undefined
+    const res = await pb
       .collection('imported_contacts')
-      .getList<ImportedContactRecord>(1, 200, {
+      .getList<ImportedContactRecord>(page, perPage, {
         sort: '-created',
+        ...(filter ? { filter } : {}),
       })
-    return records.items
+    return {
+      items: res.items,
+      page: res.page,
+      perPage: res.perPage,
+      totalItems: res.totalItems,
+      totalPages: res.totalPages,
+    }
   } catch (err) {
-    console.error('getImportedContacts error:', err)
-    return []
+    console.error('getImportedContactsPage error:', err)
+    throw new Error(getErrorMessage(err))
   }
 }
 
