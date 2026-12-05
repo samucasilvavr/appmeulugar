@@ -292,6 +292,46 @@ export async function deleteImportedContact(id: string): Promise<boolean> {
   return await pb.collection('imported_contacts').delete(id)
 }
 
+// "Desativar todos": muda TODOS os contatos importados para 'pendente' de uma
+// vez, em uma única chamada (rota customizada no backend — update SQL direto,
+// sem N requests do navegador). Contatos 'descadastrado' (opt-out LGPD) são
+// preservados. O resultado é conferido pelo admin na contagem por status.
+export interface DeactivateAllResult {
+  total: number
+  deactivated: number
+  already_pending: number
+  descadastrado: number
+}
+
+export async function deactivateAllImportedContacts(): Promise<DeactivateAllResult> {
+  try {
+    return await pb.send<DeactivateAllResult>(
+      '/backend/v1/appmeulugar/admin/contacts/deactivate-all',
+      { method: 'POST' },
+    )
+  } catch (err) {
+    console.error('deactivateAllImportedContacts error:', err)
+    throw new Error(getErrorMessage(err))
+  }
+}
+
+// Contagem por status de autorização (para conferir o efeito de "Desativar todos").
+export async function countImportedContactsByStatus(): Promise<Record<string, number>> {
+  try {
+    const counts: Record<string, number> = {}
+    for (const status of ['autorizado', 'pendente', 'descadastrado']) {
+      const res = await pb.collection('imported_contacts').getList(1, 1, {
+        filter: `authorization_status = "${status}"`,
+      })
+      counts[status] = res.totalItems
+    }
+    return counts
+  } catch (err) {
+    console.error('countImportedContactsByStatus error:', err)
+    throw new Error(getErrorMessage(err))
+  }
+}
+
 export async function getNotificationLogs(): Promise<NotificationLogRecord[]> {
   try {
     const records = await pb

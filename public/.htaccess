@@ -1,0 +1,24 @@
+# Fallback SPA: todas as rotas (ex.: /descadastrar, /painel-corretor abertas
+# direto na barra de endereço) caem no index.html — o React Router assume.
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteBase /
+
+  # Arquivos e diretórios existentes são servidos normalmente (assets, uploads).
+  RewriteCond %{REQUEST_FILENAME} -f [OR]
+  RewriteCond %{REQUEST_FILENAME} -d
+  RewriteRule ^ - [L]
+
+  # Demais rotas → index.html
+  RewriteRule ^ index.html [L]
+</IfModule>
+
+# Cache longo para assets com hash; sem cache para o index.html.
+<IfModule mod_headers.c>
+  <FilesMatch "\.(js|css|woff2?|png|jpg|jpeg|svg|ico)$">
+    Header set Cache-Control "public, max-age=31536000, immutable"
+  </FilesMatch>
+  <Files "index.html">
+    Header set Cache-Control "no-cache, must-revalidate"
+  </Files>
+</IfModule>

@@ -24,9 +24,21 @@ import {
   updateEmailTemplate,
   importContactsFile,
   getImportedContactsPage,
+  deactivateAllImportedContacts,
+  countImportedContactsByStatus,
 } from '@/services/admin'
 import type { EmailTemplateRecord } from '@/types/database'
 import { Mail, DatabaseBackup } from 'lucide-react'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
 import UsersAdminPanel from '@/components/admin/UsersAdminPanel'
 import BackupPanel from '@/components/admin/BackupPanel'
 import { ContactEditDialog } from '@/components/admin/ContactEditDialog'
@@ -92,6 +104,9 @@ export default function AdminDashboard() {
   // Contatos importados: edição total e alternância de autorização
   const [editingContact, setEditingContact] = useState<ImportedContactRecord | null>(null)
   const [togglingContactId, setTogglingContactId] = useState<string | null>(null)
+  // "Desativar todos": confirmação e execução em massa (rota no backend)
+  const [deactivateAllOpen, setDeactivateAllOpen] = useState(false)
+  const [deactivatingAll, setDeactivatingAll] = useState(false)
 
   // Paginação/busca dos contatos importados (coleção pode passar de 1.000 registros)
   const [contactsTotal, setContactsTotal] = useState(0)
@@ -145,6 +160,33 @@ export default function AdminDashboard() {
       })
     } finally {
       setTogglingContactId(null)
+    }
+  }
+
+  // "Desativar todos": muda TODOS os contatos importados para 'pendente' de uma
+  // vez (rota no backend, atualização SQL em massa — não um request por contato).
+  // Contatos 'descadastrado' (opt-out LGPD) são preservados pelo backend.
+  const handleDeactivateAll = async () => {
+    setDeactivatingAll(true)
+    try {
+      const result = await deactivateAllImportedContacts()
+      const counts = await countImportedContactsByStatus()
+      toast({
+        title: `${result.deactivated} contato(s) desativado(s)`,
+        description: `Agora: ${counts.autorizado || 0} autorizado(s), ${
+          counts.pendente || 0
+        } pendente(s), ${counts.descadastrado || 0} descadastrado(s). Contatos pendentes não recebem mais os e-mails do aviso geral.`,
+      })
+      setDeactivateAllOpen(false)
+      await loadContacts(1)
+    } catch (err) {
+      toast({
+        title: 'Erro ao desativar todos',
+        description: getErrorMessage(err),
+        variant: 'destructive',
+      })
+    } finally {
+      setDeactivatingAll(false)
     }
   }
 
@@ -715,9 +757,26 @@ export default function AdminDashboard() {
           {/* Imported Contacts Table */}
           <Card className="shadow-sm border-border">
             <CardHeader className="p-4 pb-2">
-              <CardTitle className="text-base font-bold">
-                Contatos Importados ({contactsTotal})
-              </CardTitle>
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                <div>
+                  <CardTitle className="text-base font-bold">
+                    Contatos Importados ({contactsTotal})
+                  </CardTitle>
+                  <CardDescription className="text-xs">
+                    "Autorizado" recebe os e-mails do aviso geral; "Pendente" não recebe.
+                  </CardDescription>
+                </div>
+                <Button
+                  variant="destructive"
+                  size="sm"
+                  disabled={contactsLoading || contactsTotal === 0 || deactivatingAll}
+                  onClick={() => setDeactivateAllOpen(true)}
+                  className="h-8 text-[11px] shrink-0"
+                >
+                  <XCircle className="mr-1.5 h-3.5 w-3.5" />
+                  {deactivatingAll ? 'Desativando...' : 'Desativar todos'}
+                </Button>
+              </div>
             </CardHeader>
             <CardContent className="p-0 space-y-3">
               <div className="flex flex-col sm:flex-row sm:items-center gap-2 px-4 pt-4">
@@ -780,37 +839,55 @@ export default function AdminDashboard() {
                       <TableCell>
                         <Badge
                           variant="secondary"
-                          className={`text-[10px] ${
+                          className={`text-[10px] border ${
                             c.authorization_status === 'autorizado'
-                              ? 'bg-emerald-100 text-emerald-800'
-                              : 'bg-muted text-muted-foreground'
+                              ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                              : c.authorization_status === 'pendente'
+                                ? 'bg-amber-100 text-amber-800 border-amber-300'
+                                : 'bg-muted text-muted-foreground'
                           }`}
                         >
-                          {c.authorization_status}
+                          {c.authorization_status === 'autorizado'
+                            ? 'Autorizado'
+                            : c.authorization_status === 'pendente'
+                              ? 'Pendente'
+                              : 'Descadastrado'}
                         </Badge>
                       </TableCell>
-                      <TableCell className="text-right whitespace-nowrap space-x-1">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => setEditingContact(c)}
-                          className="h-7 text-[11px] font-semibold"
-                        >
-                          Editar
-                        </Button>
-                        {c.authorization_status !== 'descadastrado' && (
+                      <TableCell className="text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1">
                           <Button
-                            variant={
-                              c.authorization_status === 'autorizado' ? 'outline' : 'default'
-                            }
+                            variant="outline"
                             size="sm"
-                            disabled={togglingContactId === c.id}
-                            onClick={() => handleToggleContact(c)}
+                            onClick={() => setEditingContact(c)}
+                            aria-label={`Editar contato ${c.name || c.email}`}
                             className="h-7 text-[11px] font-semibold"
                           >
-                            {c.authorization_status === 'autorizado' ? 'Desativar' : 'Reativar'}
+                            Editar
                           </Button>
-                        )}
+                          {c.authorization_status !== 'descadastrado' && (
+                            <Button
+                              variant={
+                                c.authorization_status === 'autorizado' ? 'destructive' : 'default'
+                              }
+                              size="sm"
+                              disabled={togglingContactId === c.id}
+                              onClick={() => handleToggleContact(c)}
+                              aria-label={
+                                c.authorization_status === 'autorizado'
+                                  ? `Desativar contato ${c.name || c.email}`
+                                  : `Reativar contato ${c.name || c.email}`
+                              }
+                              className="h-7 text-[11px] font-semibold"
+                            >
+                              {togglingContactId === c.id
+                                ? 'Salvando...'
+                                : c.authorization_status === 'autorizado'
+                                  ? 'Desativar'
+                                  : 'Reativar'}
+                            </Button>
+                          )}
+                        </div>
                       </TableCell>
                     </TableRow>
                   ))}
@@ -856,6 +933,33 @@ export default function AdminDashboard() {
               loadContacts(contactsPage)
             }}
           />
+
+          {/* Confirmação de "Desativar todos" — evita mudar 1.700+ contatos sem querer */}
+          <AlertDialog open={deactivateAllOpen} onOpenChange={setDeactivateAllOpen}>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Desativar todos os contatos?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  Todos os {contactsTotal} contato(s) importado(s) passam de "Autorizado" para
+                  "Pendente" e deixam de receber os e-mails do aviso geral (novos interesses sem
+                  match). Contatos já descadastrados (opt-out) permanecem descadastrados. Você pode
+                  reativar cada um individualmente depois.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel disabled={deactivatingAll}>Cancelar</AlertDialogCancel>
+                <AlertDialogAction
+                  disabled={deactivatingAll || contactsTotal === 0}
+                  onClick={(ev) => {
+                    ev.preventDefault()
+                    handleDeactivateAll()
+                  }}
+                >
+                  {deactivatingAll ? 'Desativando...' : 'Sim, desativar todos'}
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
         </TabsContent>
 
         {/* TAB 4: NOTIFICATION LOGS */}
