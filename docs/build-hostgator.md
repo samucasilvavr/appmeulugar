@@ -20,6 +20,11 @@ bash scripts/build-hostgator.sh
 O script roda `vite build`, copia `public/.htaccess` para `dist/` e zipa o
 resultado em `public/appmeulugar-dist.zip` (que fica baixável pelo navegador).
 
+> **Importante**: o zip NÃO é gerado automaticamente pelo ambiente do projeto
+> (o preview não executa scripts de shell). Ele só passa a existir quando o
+> comando acima roda numa máquina com Node/npm (local ou CI). Sem isso, o
+> arquivo `public/appmeulugar-dist.zip` não existe no repositório.
+
 ## Como subir no cPanel/HostGator
 
 1. **Baixe o pacote**: no painel do projeto, abra o arquivo
