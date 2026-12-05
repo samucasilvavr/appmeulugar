@@ -11,7 +11,10 @@
 // runtime é JSVM/goja e o volume não caberia em N saves pela API de records.
 //
 // Runtime JSVM: toda a lógica vive dentro do callback (sem require, sem
-// referências a declarações de topo — veja memória do projeto).
+// referências a declarações de topo — veja memória do projeto). Na JSVM as
+// leituras de Query exigem destino explícito: one()/all() recebem um
+// DynamicModel/arrayOf — chamar .all() sem argumento quebra o bind do goja
+// com "Invalid variable type: must be a pointer".
 routerAdd('POST', '/backend/v1/appmeulugar/admin/contacts/deactivate-all', (e) => {
   if (!e.auth) {
     throw new UnauthorizedError('Faça login para acessar a gestão de contatos.')
@@ -21,14 +24,21 @@ routerAdd('POST', '/backend/v1/appmeulugar/admin/contacts/deactivate-all', (e) =
   }
 
   // Contagem ANTES (para o retorno): total e quantos já estavam pendentes.
+  // JSVM: .all() preenche um slice criado com arrayOf(new DynamicModel(...)).
   var before = { total: 0, autorizado: 0, pendente: 0, descadastrado: 0 }
   try {
-    var rows = e.app
+    var rows = arrayOf(
+      new DynamicModel({
+        status: '',
+        n: 0,
+      }),
+    )
+    e.app
       .db()
       .newQuery(
         'SELECT authorization_status AS status, COUNT(*) AS n FROM imported_contacts GROUP BY authorization_status',
       )
-      .all()
+      .all(rows)
     for (var i = 0; i < rows.length; i++) {
       var st = String(rows[i].status || '')
       before.total += Number(rows[i].n) || 0
@@ -57,6 +67,25 @@ routerAdd('POST', '/backend/v1/appmeulugar/admin/contacts/deactivate-all', (e) =
       })
       .execute()
     var changed = Number(res.rowsAffected()) || 0
+    // Conferência pós-update (mesma técnica de leitura da contagem): quantos
+    // continuam 'autorizado' — deve ser 0 quando havia algo a desativar.
+    // JSVM: .one() preenche UM DynamicModel (não um slice).
+    var post = new DynamicModel({
+      n: 0,
+    })
+    e.app
+      .db()
+      .newQuery(
+        "SELECT COUNT(*) AS n FROM imported_contacts WHERE authorization_status = 'autorizado'",
+      )
+      .one(post)
+    if (Number(post.n) > 0 && before.autorizado > 0) {
+      throw new Error(
+        'A atualização em massa não afetou todas as linhas esperadas (' +
+          String(post.n) +
+          ' seguiram como autorizado).',
+      )
+    }
     return e.json(200, {
       total: before.total,
       deactivated: changed,
