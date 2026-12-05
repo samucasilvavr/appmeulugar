@@ -315,6 +315,28 @@ export async function deactivateAllImportedContacts(): Promise<DeactivateAllResu
   }
 }
 
+// "Ativar todos": o inverso — muda TODOS os contatos importados 'pendente' para
+// 'autorizado' de uma vez, em uma única chamada (rota customizada no backend —
+// update SQL direto). Quem já está 'autorizado' fica como está; contatos
+// 'descadastrado' (opt-out LGPD) são preservados.
+export interface ActivateAllResult {
+  total: number
+  activated: number
+  already_authorized: number
+  descadastrado: number
+}
+
+export async function activateAllImportedContacts(): Promise<ActivateAllResult> {
+  try {
+    return await pb.send<ActivateAllResult>('/backend/v1/appmeulugar/admin/contacts/activate-all', {
+      method: 'POST',
+    })
+  } catch (err) {
+    console.error('activateAllImportedContacts error:', err)
+    throw new Error(getErrorMessage(err))
+  }
+}
+
 // Contagem por status de autorização (para conferir o efeito de "Desativar todos").
 export async function countImportedContactsByStatus(): Promise<Record<string, number>> {
   try {

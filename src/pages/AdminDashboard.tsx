@@ -25,6 +25,7 @@ import {
   importContactsFile,
   getImportedContactsPage,
   deactivateAllImportedContacts,
+  activateAllImportedContacts,
   countImportedContactsByStatus,
 } from '@/services/admin'
 import type { EmailTemplateRecord } from '@/types/database'
@@ -104,9 +105,11 @@ export default function AdminDashboard() {
   // Contatos importados: edição total e alternância de autorização
   const [editingContact, setEditingContact] = useState<ImportedContactRecord | null>(null)
   const [togglingContactId, setTogglingContactId] = useState<string | null>(null)
-  // "Desativar todos": confirmação e execução em massa (rota no backend)
+  // "Desativar todos" / "Ativar todos": confirmação e execução em massa (rota no backend)
   const [deactivateAllOpen, setDeactivateAllOpen] = useState(false)
   const [deactivatingAll, setDeactivatingAll] = useState(false)
+  const [activateAllOpen, setActivateAllOpen] = useState(false)
+  const [activatingAll, setActivatingAll] = useState(false)
 
   // Paginação/busca dos contatos importados (coleção pode passar de 1.000 registros)
   const [contactsTotal, setContactsTotal] = useState(0)
@@ -187,6 +190,34 @@ export default function AdminDashboard() {
       })
     } finally {
       setDeactivatingAll(false)
+    }
+  }
+
+  // "Ativar todos": o inverso — muda TODOS os contatos 'pendente' para
+  // 'autorizado' de uma vez (rota no backend, update SQL em massa). Quem já
+  // está 'autorizado' fica como está; 'descadastrado' (opt-out LGPD) é
+  // preservado pelo backend.
+  const handleActivateAll = async () => {
+    setActivatingAll(true)
+    try {
+      const result = await activateAllImportedContacts()
+      const counts = await countImportedContactsByStatus()
+      toast({
+        title: `${result.activated} contato(s) ativado(s)`,
+        description: `Agora: ${counts.autorizado || 0} autorizado(s), ${
+          counts.pendente || 0
+        } pendente(s), ${counts.descadastrado || 0} descadastrado(s). Contatos autorizados voltam a receber os e-mails do aviso geral; descadastrados permanecem fora.`,
+      })
+      setActivateAllOpen(false)
+      await loadContacts(1)
+    } catch (err) {
+      toast({
+        title: 'Erro ao ativar todos',
+        description: getErrorMessage(err),
+        variant: 'destructive',
+      })
+    } finally {
+      setActivatingAll(false)
     }
   }
 
@@ -766,16 +797,30 @@ export default function AdminDashboard() {
                     "Autorizado" recebe os e-mails do aviso geral; "Pendente" não recebe.
                   </CardDescription>
                 </div>
-                <Button
-                  variant="destructive"
-                  size="sm"
-                  disabled={contactsLoading || contactsTotal === 0 || deactivatingAll}
-                  onClick={() => setDeactivateAllOpen(true)}
-                  className="h-8 text-[11px] shrink-0"
-                >
-                  <XCircle className="mr-1.5 h-3.5 w-3.5" />
-                  {deactivatingAll ? 'Desativando...' : 'Desativar todos'}
-                </Button>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={
+                      contactsLoading || contactsTotal === 0 || activatingAll || deactivatingAll
+                    }
+                    onClick={() => setActivateAllOpen(true)}
+                    className="h-8 text-[11px]"
+                  >
+                    <CheckCircle2 className="mr-1.5 h-3.5 w-3.5" />
+                    {activatingAll ? 'Ativando...' : 'Ativar todos'}
+                  </Button>
+                  <Button
+                    variant="destructive"
+                    size="sm"
+                    disabled={contactsLoading || contactsTotal === 0 || deactivatingAll}
+                    onClick={() => setDeactivateAllOpen(true)}
+                    className="h-8 text-[11px]"
+                  >
+                    <XCircle className="mr-1.5 h-3.5 w-3.5" />
+                    {deactivatingAll ? 'Desativando...' : 'Desativar todos'}
+                  </Button>
+                </div>
               </div>
             </CardHeader>
             <CardContent className="p-0 space-y-3">
@@ -956,6 +1001,33 @@ export default function AdminDashboard() {
                   }}
                 >
                   {deactivatingAll ? 'Desativando...' : 'Sim, desativar todos'}
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+
+          {/* Confirmação de "Ativar todos" — mesmo padrão do Desativar */}
+          <AlertDialog open={activateAllOpen} onOpenChange={setActivateAllOpen}>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Ativar todos os contatos?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  Todos os contatos importados com status "Pendente" passam a "Autorizado" e voltam
+                  a receber os e-mails do aviso geral (novos interesses sem match). Contatos já
+                  autorizados não são alterados e os descadastrados (opt-out) permanecem
+                  descadastrados.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel disabled={activatingAll}>Cancelar</AlertDialogCancel>
+                <AlertDialogAction
+                  disabled={activatingAll || contactsTotal === 0}
+                  onClick={(ev) => {
+                    ev.preventDefault()
+                    handleActivateAll()
+                  }}
+                >
+                  {activatingAll ? 'Ativando...' : 'Sim, ativar todos'}
                 </AlertDialogAction>
               </AlertDialogFooter>
             </AlertDialogContent>
