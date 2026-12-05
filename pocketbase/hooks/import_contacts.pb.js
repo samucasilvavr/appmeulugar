@@ -7,8 +7,12 @@
 // arquivo ou já existente no banco é ignorado, nunca criado em segunda via).
 //
 // Formatos aceitos:
-//   .csv  — separador ; ou , (autodetectado), com cabeçalho (e-mail obrigatório,
-//           aceita "email", "e-mail", "e_mail", "e mail").
+//   .csv  — separador ; ou , (autodetectado). COM cabeçalho (e-mail obrigatório,
+//           aceita "email", "e-mail", "e_mail", "e mail") OU SEM cabeçalho:
+//           quando a primeira linha já é um registro de dados (contém e-mail
+//           válido e nenhuma célula casa com os nomes de cabeçalho conhecidos),
+//           as colunas são inferidas pela estrutura das linhas (heurística
+//           posicional: e-mail, nome, telefone com DDD, UF, cidade, CRECI).
 //   .html — extrai as linhas da primeira <table id="lista"> da relação
 //           "Relação de Corretores e Imobiliárias credenciados CAIXA" (th como
 //           cabeçalho; colunas mapeadas por nome, com fallback posicional).
@@ -139,6 +143,163 @@ routerAdd('POST', '/backend/v1/appmeulugar/admin/import-contacts', (e) => {
   var CITY_HEADERS = ['cidade', 'municipio', 'localidade']
   var OPTOUT_HEADERS = ['descadastrar', 'opt out', 'optout', 'nao enviar', 'unsubscribe']
 
+  // A primeira linha do CSV parece cabeçalho? Cabeçalho = alguma célula casa
+  // com um nome de coluna conhecido, OU alguma célula já é um e-mail (cabeçalho
+  // nunca contém "@com.dominio" — se a primeira linha traz um e-mail, é DADO).
+  function looksLikeHeaderRow(cells) {
+    var hasKnownHeader = false
+    var hasEmailValue = false
+    for (var i = 0; i < cells.length; i++) {
+      var h = normHeader(cells[i])
+      if (
+        EMAIL_HEADERS.indexOf(h) !== -1 ||
+        NAME_HEADERS.indexOf(h) !== -1 ||
+        UF_HEADERS.indexOf(h) !== -1 ||
+        CRECI_HEADERS.indexOf(h) !== -1 ||
+        PHONE_HEADERS.indexOf(h) !== -1 ||
+        CITY_HEADERS.indexOf(h) !== -1 ||
+        OPTOUT_HEADERS.indexOf(h) !== -1
+      ) {
+        hasKnownHeader = true
+      }
+      if (isEmail(cells[i])) hasEmailValue = true
+    }
+    return hasKnownHeader && !hasEmailValue
+  }
+
+  // ---------- Inferência de colunas para CSV SEM cabeçalho ----------
+  // Heurística: a coluna com "@" (ou e-mail válido) na maioria das linhas é o
+  // e-mail; as demais, papel posicional decidido pela PRIMEIRA ocorrência ao
+  // longo das linhas (não só a primeira linha):
+  //   phone  — padrão numérico com DDD tipo "11-9xxxxxxxx" (aceita "-")
+  //   uf     — exatamente 2 letras maiúsculas da lista de UFs brasileiras
+  //   creci  — numérico puro
+  //   name   — primeira coluna textual que sobrou
+  //   city   — texto que sobrou (colunas de texto: 1ª = nome, 2ª = cidade)
+  var BRAZILIAN_UFS = {}
+  var _ufList = 'AC,AL,AP,AM,BA,CE,DF,ES,GO,MA,MT,MS,MG,PA,PB,PR,PE,PI,RJ,RN,RS,RO,RR,SC,SP,SE,TO'
+  var _ufArr = _ufList.split(',')
+  for (var _u = 0; _u < _ufArr.length; _u++) BRAZILIAN_UFS[_ufArr[_u]] = true
+
+  function cellIsPhone(v) {
+    var s = String(v || '').trim()
+    if (!s || s === '-') return false
+    var d = onlyDigits(s)
+    if (d.length < 8 || d.length > 11) return false
+    // DDD + hífen: "11-9xxxxxxxx" (o "-" entra na heurística do usuário)
+    return /^-?\d{1,3}-?\d{7,9}$/.test(s.replace(/^(\d)/, '$1')) || /^\d{2,3}-\d{7,9}$/.test(s)
+  }
+
+  function cellIsUf(v) {
+    var s = String(v || '').trim()
+    if (s.length !== 2) return false
+    return BRAZILIAN_UFS[s.toUpperCase()] === true && s === s.toUpperCase()
+  }
+
+  function cellIsCreci(v) {
+    var s = String(v || '').trim()
+    if (!s || s === '-') return false
+    return /^\d{1,10}$/.test(s)
+  }
+
+  function cellIsEmailLike(v) {
+    return String(v || '').indexOf('@') !== -1
+  }
+
+  // Recebe as linhas crudas (array de arrays de células) e devolve `rows` no
+  // formato {key, value} com as colunas inferidas.
+  function buildRowsWithoutHeader(rawLines) {
+    var colEmail = -1
+    var colPhone = -1
+    var colUf = -1
+    var colCreci = -1
+    var textCols = [] // índices de colunas textuais, na ordem
+
+    // Passada 1: decide o papel de cada coluna pela maioria/primeira ocorrência.
+    var emailVotes = {}
+    var phoneVotes = {}
+    var ufVotes = {}
+    var creciVotes = {}
+    var textVotes = {}
+    for (var i = 0; i < rawLines.length; i++) {
+      var line = rawLines[i]
+      for (var c = 0; c < line.length; c++) {
+        var v = String(line[c] || '').trim()
+        if (!v) continue
+        if (cellIsEmailLike(v)) {
+          emailVotes[c] = (emailVotes[c] || 0) + 1
+          continue
+        }
+        if (cellIsPhone(v)) {
+          phoneVotes[c] = (phoneVotes[c] || 0) + 1
+          continue
+        }
+        if (cellIsUf(v)) {
+          ufVotes[c] = (ufVotes[c] || 0) + 1
+          continue
+        }
+        if (cellIsCreci(v) && c !== colUf) {
+          creciVotes[c] = (creciVotes[c] || 0) + 1
+          continue
+        }
+        textVotes[c] = (textVotes[c] || 0) + 1
+      }
+    }
+
+    function topVote(votes) {
+      var best = -1
+      var bestCount = 0
+      for (var c2 in votes) {
+        if (votes[c2] > bestCount) {
+          best = parseInt(c2, 10)
+          bestCount = votes[c2]
+        }
+      }
+      return bestCount > 0 ? best : -1
+    }
+    // Maioria: e-mail vence se vencer em >= metade das linhas com voto; para os
+    // demais, a coluna com mais votos. Sem conflito: cada coluna um único papel.
+    colEmail = topVote(emailVotes)
+    if (colEmail >= 0 && emailVotes[colEmail] < rawLines.length / 2) colEmail = -1
+    colPhone = topVote(phoneVotes)
+    colUf = topVote(ufVotes)
+    if (colUf === colPhone || colUf === colEmail) colUf = -1
+    colCreci = topVote(creciVotes)
+    if (colCreci === colEmail || colCreci === colPhone) colCreci = -1
+    // CRECI não rouba a coluna de UF (numérico puro pode colidir com UF em
+    // arquivos sem UF, e a UF tem prioridade quando existe).
+    if (colCreci === colUf) colCreci = -1
+
+    // Texto: as colunas textuais na ordem de aparição — 1ª textual = nome,
+    // 2ª textual = cidade (com fallback posicional simples).
+    var textColIdxs = []
+    for (var c3 in textVotes) textColIdxs.push(parseInt(c3, 10))
+    textColIdxs.sort(function (a, b) {
+      return a - b
+    })
+    if (textColIdxs.length > 0) colName = textColIdxs[0]
+    if (textColIdxs.length > 1) colCity = textColIdxs[1]
+
+    // Monta as rows no formato {key, value}.
+    var outRows = []
+    for (var r = 0; r < rawLines.length; r++) {
+      var cells4 = rawLines[r]
+      var obj = []
+      for (var k = 0; k < cells4.length; k++) {
+        var role = 'other'
+        if (k === colEmail) role = 'email'
+        else if (k === colPhone) role = 'phone'
+        else if (k === colUf) role = 'state'
+        else if (k === colCreci) role = 'creci'
+        else if (k === colName) role = 'name'
+        else if (k === colCity) role = 'city'
+        obj.push({ key: role, value: String(cells4[k] || '').trim() })
+      }
+      outRows.push(obj)
+    }
+    return outRows
+  }
+
   function pick(row, headers) {
     for (var i = 0; i < headers.length; i++) {
       for (var j = 0; j < row.length; j++) {
@@ -242,7 +403,7 @@ routerAdd('POST', '/backend/v1/appmeulugar/admin/import-contacts', (e) => {
           ? ';'
           : ','
     var lines = text.split(/\r?\n/)
-    var header = null
+    var parsedLines = []
     for (var li = 0; li < lines.length; li++) {
       var line = lines[li]
       if (!line || !line.trim()) continue
@@ -266,15 +427,26 @@ routerAdd('POST', '/backend/v1/appmeulugar/admin/import-contacts', (e) => {
         }
       }
       cells.push(cur)
-      if (!header) {
-        header = cells.map(normHeader)
-        continue
+      parsedLines.push(cells)
+    }
+    if (parsedLines.length === 0) {
+      throw new BadRequestError('Nenhuma linha de dados encontrada no CSV.')
+    }
+    if (looksLikeHeaderRow(parsedLines[0])) {
+      // CSV COM cabeçalho: mapeia as colunas pelos nomes (comportamento atual).
+      var header = parsedLines[0].map(normHeader)
+      for (var hl = 1; hl < parsedLines.length; hl++) {
+        var hcells = parsedLines[hl]
+        var hobj = []
+        for (var hk = 0; hk < header.length; hk++) {
+          hobj.push({ key: header[hk], value: (hcells[hk] || '').trim() })
+        }
+        rows.push(hobj)
       }
-      var obj = []
-      for (var k = 0; k < header.length; k++) {
-        obj.push({ key: header[k], value: (cells[k] || '').trim() })
-      }
-      rows.push(obj)
+    } else {
+      // CSV SEM cabeçalho: a primeira linha já é um registro de dados — as
+      // colunas são inferidas pela estrutura das linhas (heurística posicional).
+      rows = buildRowsWithoutHeader(parsedLines)
     }
   } else if (isHtml) {
     var html = text
@@ -501,6 +673,18 @@ routerAdd('POST', '/backend/v1/appmeulugar/admin/import-contacts', (e) => {
   for (var ri = 0; ri < rows.length; ri++) {
     var row = rows[ri]
     var email = pick(row, EMAIL_HEADERS)
+    // CSV sem cabeçalho: se a linha chegou sem e-mail, procure em TODAS as
+    // células um valor com formato de e-mail (nome com vírgula embutida pode
+    // ter deslocado as colunas — ex.: '"Silva, Maria",maria@x.com,...').
+    if (!email) {
+      for (var sj = 0; sj < row.length; sj++) {
+        var sv = String(row[sj].value || '').trim()
+        if (sv && isEmail(sv)) {
+          email = sv
+          break
+        }
+      }
+    }
     if (!email) {
       skippedInvalid++
       continue
