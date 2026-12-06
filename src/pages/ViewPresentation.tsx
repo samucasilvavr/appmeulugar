@@ -14,6 +14,7 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog'
 import { getPresentationById, updatePresentationStatus } from '@/services/presentations'
+import { ReportDialog } from '@/components/ReportDialog'
 import type { PresentationRecord } from '@/types/database'
 import { useToast } from '@/hooks/use-toast'
 import {
@@ -31,6 +32,7 @@ import {
   Car,
   Tag,
   AlertTriangle,
+  Flag,
 } from 'lucide-react'
 
 export default function ViewPresentationPage() {
@@ -46,6 +48,9 @@ export default function ViewPresentationPage() {
   // Rejection modal
   const [rejectModalOpen, setRejectModalOpen] = useState(false)
   const [rejectionReason, setRejectionReason] = useState('')
+
+  // Denúncia do corretor da apresentação
+  const [reportOpen, setReportOpen] = useState(false)
 
   useEffect(() => {
     if (!isAuthenticated) {
@@ -302,8 +307,21 @@ export default function ViewPresentationPage() {
           </div>
 
           {/* 5. AÇÕES DO INTERESSADO */}
+          {isOwner && broker && (
+            <div className="pt-4 border-t flex justify-start">
+              <Button
+                variant="outline"
+                onClick={() => setReportOpen(true)}
+                className="text-xs text-destructive border-destructive/30 hover:bg-destructive/10"
+              >
+                <Flag className="h-4 w-4 mr-1.5" />
+                Denunciar corretor
+              </Button>
+            </div>
+          )}
+
           {isOwner && presentation.status === 'pendente' && (
-            <div className="pt-4 border-t flex flex-col sm:flex-row items-center gap-3 justify-end">
+            <div className="flex flex-col sm:flex-row items-center gap-3 justify-end">
               <Button
                 variant="outline"
                 onClick={() => setRejectModalOpen(true)}

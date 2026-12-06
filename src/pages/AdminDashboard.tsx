@@ -43,6 +43,9 @@ import {
 } from '@/components/ui/alert-dialog'
 import UsersAdminPanel from '@/components/admin/UsersAdminPanel'
 import BackupPanel from '@/components/admin/BackupPanel'
+import { AbuseReportsPanel } from '@/components/admin/AbuseReportsPanel'
+import { getAbuseReports } from '@/services/abuseReports'
+import type { AbuseReportCounts } from '@/services/abuseReports'
 import { ContactEditDialog } from '@/components/admin/ContactEditDialog'
 import { EmailTestDialog } from '@/components/admin/EmailTestDialog'
 import { getProperties, updateProperty } from '@/services/properties'
@@ -69,6 +72,7 @@ import {
   Upload,
   AlertTriangle,
   RotateCcw,
+  Flag,
 } from 'lucide-react'
 
 export default function AdminDashboard() {
@@ -119,6 +123,8 @@ export default function AdminDashboard() {
 
   // Paginação/busca dos contatos importados (coleção pode passar de 1.000 registros)
   const [contactsTotal, setContactsTotal] = useState(0)
+  // Contagem de denúncias por status (badge da aba, preenchida pelo painel)
+  const [abuseCounts, setAbuseCounts] = useState<AbuseReportCounts | null>(null)
   const [contactsPage, setContactsPage] = useState(1)
   const [contactsTotalPages, setContactsTotalPages] = useState(1)
   const [contactsLoading, setContactsLoading] = useState(false)
@@ -549,6 +555,10 @@ export default function AdminDashboard() {
             <Building2 className="h-4 w-4" />
             Moderação de Anúncios e Demandas
           </TabsTrigger>
+          <TabsTrigger value="denuncias" className="text-xs font-semibold gap-1.5">
+            <Flag className="h-4 w-4 text-destructive" />
+            Denúncias{abuseCounts ? ` (${abuseCounts.nova})` : ''}
+          </TabsTrigger>
           <TabsTrigger value="importacao" className="text-xs font-semibold gap-1.5">
             <FileSpreadsheet className="h-4 w-4 text-primary" />
             Importar Contatos CSV/HTML ({contactsTotal})
@@ -651,6 +661,10 @@ export default function AdminDashboard() {
         </TabsContent>
 
         {/* TAB 2: MODERATION */}
+        <TabsContent value="denuncias" className="space-y-4">
+          <AbuseReportsPanel onCountsChange={setAbuseCounts} />
+        </TabsContent>
+
         <TabsContent value="moderacao" className="space-y-6">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             {/* Properties List */}
