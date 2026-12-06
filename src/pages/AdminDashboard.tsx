@@ -27,6 +27,7 @@ import {
   deactivateAllImportedContacts,
   activateAllImportedContacts,
   countImportedContactsByStatus,
+  cleanupSeedData,
 } from '@/services/admin'
 import type { EmailTemplateRecord } from '@/types/database'
 import { Mail, DatabaseBackup } from 'lucide-react'
@@ -110,6 +111,11 @@ export default function AdminDashboard() {
   const [deactivatingAll, setDeactivatingAll] = useState(false)
   const [activateAllOpen, setActivateAllOpen] = useState(false)
   const [activatingAll, setActivatingAll] = useState(false)
+
+  // "Remover dados de demonstração": apaga em massa os registros seed de
+  // lançamento (imóveis, demandas e usuários com is_seed = true).
+  const [seedCleanupOpen, setSeedCleanupOpen] = useState(false)
+  const [seedCleaning, setSeedCleaning] = useState(false)
 
   // Paginação/busca dos contatos importados (coleção pode passar de 1.000 registros)
   const [contactsTotal, setContactsTotal] = useState(0)
@@ -218,6 +224,30 @@ export default function AdminDashboard() {
       })
     } finally {
       setActivatingAll(false)
+    }
+  }
+
+  // Limpeza da seed de lançamento: rota no backend que apaga na ordem de
+  // dependência (favoritos → apresentações → mensagens → conversas → imóveis →
+  // demandas → usuários) SOMENTE registros com is_seed = true.
+  const handleSeedCleanup = async () => {
+    setSeedCleaning(true)
+    try {
+      const result = await cleanupSeedData()
+      toast({
+        title: 'Dados de demonstração removidos',
+        description: `${result.properties} imóvel(is), ${result.interests} demanda(s) e ${result.users} usuário(s) de demonstração apagados (${result.total} registro(s) no total). Nenhum dado real foi tocado.`,
+      })
+      setSeedCleanupOpen(false)
+      await loadData()
+    } catch (err) {
+      toast({
+        title: 'Erro ao remover dados de demonstração',
+        description: getErrorMessage(err),
+        variant: 'destructive',
+      })
+    } finally {
+      setSeedCleaning(false)
     }
   }
 
@@ -820,6 +850,16 @@ export default function AdminDashboard() {
                     <XCircle className="mr-1.5 h-3.5 w-3.5" />
                     {deactivatingAll ? 'Desativando...' : 'Desativar todos'}
                   </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={seedCleaning}
+                    onClick={() => setSeedCleanupOpen(true)}
+                    className="h-8 text-[11px]"
+                  >
+                    <DatabaseBackup className="mr-1.5 h-3.5 w-3.5" />
+                    {seedCleaning ? 'Removendo...' : 'Remover dados de demonstração'}
+                  </Button>
                 </div>
               </div>
             </CardHeader>
@@ -1028,6 +1068,33 @@ export default function AdminDashboard() {
                   }}
                 >
                   {activatingAll ? 'Ativando...' : 'Sim, ativar todos'}
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+
+          {/* Confirmação de "Remover dados de demonstração" — ação destrutiva e em massa */}
+          <AlertDialog open={seedCleanupOpen} onOpenChange={setSeedCleanupOpen}>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Remover dados de demonstração?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  Esta ação apaga PERMANENTEMENTE todos os imóveis, demandas e usuários de
+                  demonstração criados para o lançamento (marcados como seed). Registros reais de
+                  usuários e contatos importados NÃO são afetados. Esta ação não pode ser desfeita.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel disabled={seedCleaning}>Cancelar</AlertDialogCancel>
+                <AlertDialogAction
+                  disabled={seedCleaning}
+                  className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                  onClick={(ev) => {
+                    ev.preventDefault()
+                    handleSeedCleanup()
+                  }}
+                >
+                  {seedCleaning ? 'Removendo...' : 'Sim, remover dados de demonstração'}
                 </AlertDialogAction>
               </AlertDialogFooter>
             </AlertDialogContent>

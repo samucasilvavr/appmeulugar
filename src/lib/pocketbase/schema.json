@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-06T00:04:08.733Z",
+  "generatedAt": "2026-12-06T00:27:05.693Z",
   "collections": [
     {
       "name": "users",
@@ -114,6 +114,12 @@
         },
         {
           "name": "creci_review",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "is_seed",
           "type": "bool",
           "required": false,
           "system": false
@@ -278,6 +284,12 @@
           "required": false,
           "system": false,
           "autodateTriggers": ["onCreate", "onUpdate"]
+        },
+        {
+          "name": "is_seed",
+          "type": "bool",
+          "required": false,
+          "system": false
         }
       ],
       "indexes": [
@@ -426,6 +438,12 @@
         {
           "name": "contact_phone",
           "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "is_seed",
+          "type": "bool",
           "required": false,
           "system": false
         }

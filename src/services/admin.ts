@@ -337,6 +337,32 @@ export async function activateAllImportedContacts(): Promise<ActivateAllResult> 
   }
 }
 
+// "Remover dados de demonstração": apaga em massa (rota no backend, hook
+// seed_cleanup.pb.js) tudo que a seed de lançamento criou, na ordem de
+// dependência — favoritos → apresentações → mensagens → conversas → imóveis →
+// demandas → usuários. Só toca em registros com is_seed = true.
+export interface SeedCleanupResult {
+  favorites: number
+  presentations: number
+  messages: number
+  chats: number
+  properties: number
+  interests: number
+  users: number
+  total: number
+}
+
+export async function cleanupSeedData(): Promise<SeedCleanupResult> {
+  try {
+    return await pb.send<SeedCleanupResult>('/backend/v1/appmeulugar/admin/seed/cleanup', {
+      method: 'POST',
+    })
+  } catch (err) {
+    console.error('cleanupSeedData error:', err)
+    throw new Error(getErrorMessage(err))
+  }
+}
+
 // Contagem por status de autorização (para conferir o efeito de "Desativar todos").
 export async function countImportedContactsByStatus(): Promise<Record<string, number>> {
   try {

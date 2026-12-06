@@ -398,6 +398,9 @@ var interestNotificationHandler = function (e) {
       if (maxPrice > 0 && price > maxPrice * 1.1) continue
       var ownerId = property.getString('user_id')
       if (!ownerId || ownerId === interest.getString('user_id')) continue
+      // Blindagem extra: um interesse REAL não pode disparar e-mail por causa de
+      // um imóvel de DEMONSTRAÇÃO (corretor seed não existe de verdade).
+      if (property.getBool('is_seed')) continue
       if (!byBroker[ownerId]) byBroker[ownerId] = []
       byBroker[ownerId].push(property.id)
     }

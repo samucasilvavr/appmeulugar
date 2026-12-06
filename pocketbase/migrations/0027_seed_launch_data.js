@@ -1,16 +1,18 @@
-// Dados fictícios de lançamento (SEED) — gera imóveis e demandas plausíveis
+// 0027 — dados fictícios de lançamento (SEED): imóveis e demandas plausíveis
 // concentrados no Distrito Federal, com volume menor nas demais capitais.
 //
-// Tudo é marcado com is_seed = true (campos criados na migração 0026) para que
-// a limpeza em massa do /admin (rota em seed_cleanup.pb.js) apague apenas estes
-// registros. NENHUM e-mail é disparado: os seeds são criados DIRETO pelo app da
-// migração (sem passar pelos hooks onRecord* do JSVM), e mesmo que um dia sejam
-// re-salvos via API, os hooks de notificação checam is_seed e pulam.
+// DEPENDÊNCIA: o campo is_seed é criado pela migração 0026, que roda antes.
+// Tudo é marcado com is_seed = true para que a limpeza em massa do /admin
+// (rota em seed_cleanup.pb.js) apague apenas estes registros. NENHUM e-mail é
+// disparado: os seeds são criados DIRETO pelo app da migração (sem passar pelos
+// hooks onRecord* do JSVM), e mesmo que um dia sejam re-salvos via API, os
+// hooks de notificação checam is_seed e pulam.
 //
-// Convenções JSVM respeitadas: lógica inline no corpo da migração (a migração
-// roda em VM única, funções top-level são permitidas aqui), DynamicModel com
-// destino em .all()/.one(), findFirstRecordByFilter só com (coleção, filtro,
-// params), nada de java.*.
+// Idempotência simples: se JÁ existir qualquer registro properties com
+// is_seed = true, a migração inteira é no-op (nunca duplica).
+//
+// Convenções JSVM respeitadas: lógica inline no corpo da migração, nada de
+// java.*, DynamicModel com destino sempre que um .all()/.one() é usado.
 migrate(
   (app) => {
     const usersCol = app.findCollectionByNameOrId('users')
@@ -52,6 +54,7 @@ migrate(
       { uf: 'PE', city: 'Recife', weight: 6 },
       { uf: 'CE', city: 'Fortaleza', weight: 6 },
       { uf: 'GO', city: 'Goiânia', weight: 5 },
+      { uf: 'SC', city: 'Florianópolis', weight: 4 },
       { uf: 'ES', city: 'Vitória', weight: 4 },
       { uf: 'MT', city: 'Cuiabá', weight: 3 },
       { uf: 'MS', city: 'Campo Grande', weight: 3 },
@@ -69,6 +72,7 @@ migrate(
       { uf: 'AP', city: 'Macapá', weight: 2 },
       { uf: 'RR', city: 'Boa Vista', weight: 2 },
     ]
+    const WEIGHT_TOTAL = DISTRIBUTION.reduce((s, d) => s + d.weight, 0)
 
     // ---- Bairros reais por capital ----
     const NEIGHBORHOODS = {
@@ -141,8 +145,16 @@ migrate(
       TO: ['Plano Diretor Sul', 'Plano Diretor Norte', 'Jardim Aureny', 'Setor Santa Laura'],
       RO: ['Embrapa', 'Nossa Senhora das Graças', 'Agenor de Carvalho', 'Cascalheira'],
       AC: ['Bosque', 'Tucumã', 'Aeroporto Velho', 'Distrito Industrial'],
-      AP: ['Jardim Marco Zero', 'Santa Rita', ' Beirol', 'Trem'],
+      AP: ['Jardim Marco Zero', 'Santa Rita', 'Beirol', 'Trem'],
       RR: ['Mecejana', 'Buritis', 'Cauamé', 'Pricumã'],
+      SC: [
+        'Centro',
+        'Lagoa da Conceição',
+        'Jurerê Internacional',
+        'Campeche',
+        'Coqueiros',
+        'Canasvieiras',
+      ],
     }
 
     // ---- Faixas de preço (venda R$ / aluguel R$) por capital — plausíveis ----
@@ -157,6 +169,7 @@ migrate(
       PE: { buy: [280000, 950000], rent: [900, 3500] },
       CE: { buy: [260000, 900000], rent: [850, 3200] },
       GO: { buy: [300000, 950000], rent: [950, 3500] },
+      SC: { buy: [320000, 1100000], rent: [1100, 4200] },
       ES: { buy: [300000, 950000], rent: [950, 3500] },
       MT: { buy: [320000, 900000], rent: [1000, 3200] },
       MS: { buy: [300000, 850000], rent: [950, 3000] },
@@ -172,7 +185,7 @@ migrate(
       RO: { buy: [250000, 750000], rent: [850, 2600] },
       AC: { buy: [230000, 700000], rent: [750, 2400] },
       AP: { buy: [240000, 720000], rent: [800, 2500] },
-      RR: { build: null, buy: [240000, 720000], rent: [800, 2500] },
+      RR: { buy: [240000, 720000], rent: [800, 2500] },
     }
 
     const TYPES = [
@@ -329,7 +342,6 @@ migrate(
     }
 
     // ---- Usuários de sistema (contas seed, sem e-mail de pessoas reais) ----
-    const SEED_UFS = ['DF', 'SP', 'RJ', 'MG', 'RS', 'PR', 'BA', 'PE', 'CE', 'GO', 'PA', 'AM', 'RN']
     let userCounter = 0
     function makeUser(uf, city, profile) {
       userCounter++
@@ -385,8 +397,8 @@ migrate(
     const TOTAL_PROPS = 160
     let propsCreated = 0
     for (const d of DISTRIBUTION) {
-      // DF ≈ 38; SP ≈ 21; RJ ≈ 15; … demais proporcionais ao peso (total ≈ 160)
-      const count = Math.max(2, Math.round((d.weight / 195) * TOTAL_PROPS))
+      // DF ≈ 37; SP ≈ 20; RJ ≈ 15; … demais proporcionais ao peso (total ≈ 160)
+      const count = Math.max(2, Math.round((d.weight / WEIGHT_TOTAL) * TOTAL_PROPS))
       const uf = d.uf
       const city = d.city
       const u = usersByUf[uf]
@@ -457,7 +469,7 @@ migrate(
     const TOTAL_INTERESTS = 100
     let interestsCreated = 0
     for (const d of DISTRIBUTION) {
-      const count = Math.max(1, Math.round((d.weight / 195) * TOTAL_INTERESTS))
+      const count = Math.max(1, Math.round((d.weight / WEIGHT_TOTAL) * TOTAL_INTERESTS))
       const uf = d.uf
       const city = d.city
       const u = usersByUf[uf]
