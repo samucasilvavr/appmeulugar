@@ -43,6 +43,16 @@ onRecordAfterCreateSuccess((e) => {
     }
     if (!interest) return
 
+    // SEED de lançamento: demandas de demonstração (is_seed) são SILENCIOSAS —
+    // nenhuma apresentação originada delas gera e-mail nem linha em notification_logs.
+    if (interest.getBool('is_seed')) return
+
+    // SEED (propriedade): apresentação sobre um imóvel de demonstração também é silenciosa.
+    try {
+      var seedProp = app.findRecordById('properties', record.getString('property_id'))
+      if (seedProp && seedProp.getBool('is_seed')) return
+    } catch (_) {}
+
     var email = ''
     var recipientName = ''
     var recipientType = 'interessado'

@@ -365,6 +365,9 @@ var interestNotificationHandler = function (e) {
 
     // ---- dispatch ----
     if (interest.getString('status') !== 'ativo') return
+    // SEED de lançamento: demandas de demonstração (is_seed) são SILENCIOSAS —
+    // nunca geram e-mail (nem match, nem aviso geral) nem linha em notification_logs.
+    if (interest.getBool('is_seed')) return
     var interestId = interest.id
 
     var properties = []

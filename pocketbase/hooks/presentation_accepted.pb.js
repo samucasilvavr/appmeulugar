@@ -34,6 +34,20 @@ onRecordAfterUpdateSuccess((e) => {
     var brokerId = record.getString('broker_id')
     if (!brokerId) return
 
+    // SEED de lançamento: demandas de demonstração (is_seed) são SILENCIOSAS —
+    // o aceite de uma apresentação originada delas não gera e-mail nem log.
+    var seedInterest = null
+    try {
+      seedInterest = app.findRecordById('interests', record.getString('interest_id'))
+    } catch (_) {}
+    if (seedInterest && seedInterest.getBool('is_seed')) return
+
+    // SEED (propriedade): aceite sobre imóvel de demonstração também é silencioso.
+    try {
+      var seedProp2 = app.findRecordById('properties', record.getString('property_id'))
+      if (seedProp2 && seedProp2.getBool('is_seed')) return
+    } catch (_) {}
+
     var broker = null
     try {
       broker = app.findRecordById('users', brokerId)
