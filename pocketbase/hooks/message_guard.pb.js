@@ -9,12 +9,10 @@
 // Também atualiza last_message/last_message_time do chat (comportamento que
 // antes só existia no cliente — agora é o servidor que mantém o resumo).
 //
-// Regras JSVM: TODA a lógica vive DENTRO do callback (sem require, sem
-// funções top-level). Erros viram BadRequestError/ForbiddenError com mensagem
-// clara em português para o toast do usuário.
-const MESSAGE_MAX_LENGTH = 2000
-const FLOOD_INTERVAL_MS = 5000
-
+// Regras JSVM: TODA a lógica e TODOS os valores vivem DENTRO do callback — o
+// PocketBase executa callbacks numa VM separada e constantes/funções top-level
+// NÃO são visíveis dentro deles. Erros viram BadRequestError/ForbiddenError
+// com mensagem clara em português para o toast do usuário.
 onRecordCreate((e) => {
   var record = e.record
   var app = e.app
@@ -28,6 +26,9 @@ onRecordCreate((e) => {
   var senderId = record.getString('sender_id')
   var chatId = record.getString('chat_id')
   var text = String(record.getString('text') || '').trim()
+
+  var MESSAGE_MAX_LENGTH = 2000
+  var FLOOD_INTERVAL_MS = 5000
 
   // 1. Quem envia é sempre o usuário autenticado (nunca confia no cliente).
   if (!authId || senderId !== authId) {
@@ -69,10 +70,10 @@ onRecordCreate((e) => {
     )
   }
 
-  // 5. Anti-flood: mínimo de FLOOD_INTERVAL_MS entre mensagens do mesmo
-  //    remetente nesta conversa (base: last_message_time do chat).
+  // 5. Anti-flood: mínimo de 5 segundos entre mensagens nesta conversa
+  //    (base: last_message_time do chat, atualizado pelo próprio guard).
   var lastTime = String(chat.getString('last_message_time') || '')
-  if (lastTime && chat.getString('last_message_sender') === authId) {
+  if (lastTime) {
     var last = new Date(lastTime).getTime()
     if (last > 0 && Date.now() - last < FLOOD_INTERVAL_MS) {
       throw new BadRequestError('Aguarde alguns segundos antes de enviar outra mensagem.')

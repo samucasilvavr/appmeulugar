@@ -16,21 +16,20 @@
 // admin_notes. Ações também ficam no console do backend (logs do Skip Cloud).
 //
 // Runtime JSVM: TODA a lógica vive DENTRO de cada callback (sem require, sem
-// funções top-level; findRecordsByFilter/findFirstRecordByFilter com destino).
-function adminGate(e) {
-  if (!e.auth) {
-    throw new UnauthorizedError('Faça login para acessar a moderação.')
-  }
-  if (!e.hasSuperuserAuth() && e.auth.getString('profile') !== 'admin') {
-    throw new ForbiddenError('Acesso restrito a administradores.')
-  }
-}
-
+// funções top-level — a verificação de admin é repetida inline no início de
+// CADA callback; findRecordsByFilter/findFirstRecordByFilter com destino).
 routerAdd(
   'GET',
   '/backend/v1/appmeulugar/admin/abuse-reports',
   (e) => {
-    adminGate(e)
+    // Gate admin (inline — JSVM não enxerga declarações top-level nos callbacks).
+    if (!e.auth) {
+      throw new UnauthorizedError('Faça login para acessar a moderação.')
+    }
+    if (!e.hasSuperuserAuth() && e.auth.getString('profile') !== 'admin') {
+      throw new ForbiddenError('Acesso restrito a administradores.')
+    }
+
     var app = e.app
 
     var q = e.request.url.query()
@@ -135,7 +134,12 @@ routerAdd(
     return e.json(200, { items: items, page: page, perPage: perPage, counts: counts })
   },
   (e) => {
-    adminGate(e)
+    if (!e.auth) {
+      throw new UnauthorizedError('Faça login para acessar a moderação.')
+    }
+    if (!e.hasSuperuserAuth() && e.auth.getString('profile') !== 'admin') {
+      throw new ForbiddenError('Acesso restrito a administradores.')
+    }
     return e.next()
   },
 )
@@ -144,7 +148,13 @@ routerAdd(
   'GET',
   '/backend/v1/appmeulugar/admin/abuse-reports/{id}',
   (e) => {
-    adminGate(e)
+    if (!e.auth) {
+      throw new UnauthorizedError('Faça login para acessar a moderação.')
+    }
+    if (!e.hasSuperuserAuth() && e.auth.getString('profile') !== 'admin') {
+      throw new ForbiddenError('Acesso restrito a administradores.')
+    }
+
     var app = e.app
     var id = e.request.pathValue('id')
     var report = null
@@ -192,7 +202,12 @@ routerAdd(
     })
   },
   (e) => {
-    adminGate(e)
+    if (!e.auth) {
+      throw new UnauthorizedError('Faça login para acessar a moderação.')
+    }
+    if (!e.hasSuperuserAuth() && e.auth.getString('profile') !== 'admin') {
+      throw new ForbiddenError('Acesso restrito a administradores.')
+    }
     return e.next()
   },
 )
@@ -201,7 +216,13 @@ routerAdd(
   'GET',
   '/backend/v1/appmeulugar/admin/abuse-reports/{id}/messages',
   (e) => {
-    adminGate(e)
+    if (!e.auth) {
+      throw new UnauthorizedError('Faça login para acessar a moderação.')
+    }
+    if (!e.hasSuperuserAuth() && e.auth.getString('profile') !== 'admin') {
+      throw new ForbiddenError('Acesso restrito a administradores.')
+    }
+
     var app = e.app
     var id = e.request.pathValue('id')
     var report = null
@@ -260,7 +281,12 @@ routerAdd(
     return e.json(200, { chat_id: chatId, count: items.length, items: items })
   },
   (e) => {
-    adminGate(e)
+    if (!e.auth) {
+      throw new UnauthorizedError('Faça login para acessar a moderação.')
+    }
+    if (!e.hasSuperuserAuth() && e.auth.getString('profile') !== 'admin') {
+      throw new ForbiddenError('Acesso restrito a administradores.')
+    }
     return e.next()
   },
 )
@@ -269,7 +295,13 @@ routerAdd(
   'PATCH',
   '/backend/v1/appmeulugar/admin/abuse-reports/{id}',
   (e) => {
-    adminGate(e)
+    if (!e.auth) {
+      throw new UnauthorizedError('Faça login para acessar a moderação.')
+    }
+    if (!e.hasSuperuserAuth() && e.auth.getString('profile') !== 'admin') {
+      throw new ForbiddenError('Acesso restrito a administradores.')
+    }
+
     var app = e.app
     var id = e.request.pathValue('id')
     var body = e.requestInfo().body || {}
@@ -354,7 +386,12 @@ routerAdd(
     })
   },
   (e) => {
-    adminGate(e)
+    if (!e.auth) {
+      throw new UnauthorizedError('Faça login para acessar a moderação.')
+    }
+    if (!e.hasSuperuserAuth() && e.auth.getString('profile') !== 'admin') {
+      throw new ForbiddenError('Acesso restrito a administradores.')
+    }
     return e.next()
   },
 )
