@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { useToast } from '@/hooks/use-toast'
 import { extractFieldErrors } from '@/lib/pocketbase/errors'
+import { DeleteAccountZone } from '@/components/profile/DeleteAccountZone'
 import {
   Mail,
   Phone,
@@ -98,6 +99,9 @@ export default function ProfilePage() {
   return (
     <div className="container mx-auto px-4 sm:px-6 py-8">
       <ReadOnlyProfileCard user={user} onEdit={startEditing} />
+      <div className="max-w-lg mx-auto mt-6">
+        <DeleteAccountZone isAdmin={user.profile === 'admin'} />
+      </div>
     </div>
   )
 }

@@ -38,6 +38,7 @@ import {
   XCircle,
   ChevronLeft,
   ChevronRight,
+  Flag,
   MessageSquare,
   ShieldAlert,
 } from 'lucide-react'

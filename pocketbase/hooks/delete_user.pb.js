@@ -1,81 +1,213 @@
-// Exclusão definitiva de usuário pelo admin (LGPD: direito de eliminação).
+// Exclusão de conta pelo próprio usuário (LGPD) — rota AUTENTICADA.
 //
-// ROTA: DELETE /backend/v1/appmeulugar/admin/users/{id}
-// (o gate requireAppAdmin e as demais rotas de gestão vivem em admin_users.pb.js —
-//  este arquivo contém apenas o handler de exclusão, para manter admin_users.pb.js
-//  dentro do limite de leitura e separar responsabilidades.)
+//   POST /backend/v1/appmeulugar/account/delete
+//   body: { password }  (senha atual do usuário — confirma a identidade)
 //
-// Remove o usuário JUNTO com todos os registros vinculados a ele:
-//   favoritos, apresentações (como comprador ou corretor), mensagens enviadas,
-//   conversas (como comprador ou corretor), interesses e imóveis.
-// O admin nunca exclui o próprio usuário (proteção contra lockout).
+// Regras:
+//  - Recusa usuários profile='admin' (contas administrativas só saem pelo painel).
+//  - Anonimiza denúncias em que o usuário aparece (reporter_id ou reported_id):
+//    o registro de moderação permanece, os dados pessoais vão embora.
+//  - Apaga dados de conteúdo: interests, properties, presentations vinculadas
+//    (como comprador ou como corretor), mensagens e chats em que participa,
+//    favoritos.
+//  - Por fim apaga o próprio auth record (login deixa de funcionar).
 //
-// Runtime JSVM: lógica 100% inline no callback.
-routerAdd(
-  'DELETE',
-  '/backend/v1/appmeulugar/admin/users/{id}',
-  (e) => {
-    const id = e.request.pathValue('id')
-    let record
+// Runtime JSVM: TODA a lógica vive DENTRO de cada callback (sem require, sem
+// funções/constantes top-level). findRecordsByFilter aceita
+// (coleção, filtro, sort, limit, offset, params).
+routerAdd('POST', '/backend/v1/appmeulugar/account/delete', (e) => {
+  if (!e.auth) {
+    throw new UnauthorizedError('Faça login para excluir sua conta.')
+  }
+
+  var app = e.app
+  var body = e.requestInfo().body || {}
+  var password = String(body.password || '')
+
+  if (!password) {
+    throw new BadRequestError('Informe sua senha para confirmar a exclusão.')
+  }
+
+  var userId = e.auth.id
+
+  var user = null
+  try {
+    user = app.findRecordById('users', userId)
+  } catch (_) {
+    throw new NotFoundError('Conta não encontrada.')
+  }
+
+  if (user.getString('profile') === 'admin') {
+    throw new ForbiddenError(
+      'Contas administradoras não podem ser excluídas por aqui. Fale com a administração.',
+    )
+  }
+
+  // Confirma a identidade validando a senha atual (auth com as MESMAS
+  // credenciais — se a senha estiver errada, lança e nada é apagado).
+  try {
+    app.findAuthRecordByEmail('users', user.getString('email'), password)
+  } catch (_) {
+    throw new BadRequestError('Senha incorreta. A conta não foi excluída.')
+  }
+
+  // 1) Anonimiza denúncias em que o usuário é denunciante ou denunciado.
+  //    O registro de moderação permanece (histórico/auditoria), sem dados pessoais.
+  var anonymizeReports = function (field) {
+    var reports = []
     try {
-      record = e.app.findRecordById('users', id)
+      reports = app.findRecordsByFilter('abuse_reports', field + ' = {:uid}', '', 500, 0, {
+        uid: userId,
+      })
     } catch (_) {
-      throw new NotFoundError('Usuário não encontrado.')
+      reports = []
     }
-
-    // Proteção: o admin nunca exclui o próprio usuário (evita lockout).
-    if (record.id === e.auth.id) {
-      throw new BadRequestError('Você não pode excluir o seu próprio usuário.')
-    }
-
-    const app = e.app
-    const removed = {
-      interests: 0,
-      properties: 0,
-      presentations: 0,
-      chats: 0,
-      favorites: 0,
-      messages: 0,
-    }
-
-    function deleteAll(collection, filter, params, key) {
+    for (var i = 0; i < reports.length; i++) {
+      var r = reports[i]
+      r.set(field, '')
+      // Descrição pode conter texto pessoal do denunciante — limpa quando o
+      // excluído é quem escreveu.
+      if (field === 'reporter_id') {
+        r.set('description', '')
+      }
       try {
-        const rows = app.findRecordsByFilter(collection, filter, '', 500, 0, params)
-        for (var i = 0; i < rows.length; i++) {
+        app.save(r)
+      } catch (_) {}
+    }
+  }
+  anonymizeReports('reporter_id')
+  anonymizeReports('reported_id')
+
+  // 2) Interesses do usuário.
+  try {
+    var interests = app.findRecordsByFilter('interests', 'user_id = {:uid}', '', 500, 0, {
+      uid: userId,
+    })
+    for (var i2 = 0; i2 < interests.length; i2++) {
+      try {
+        app.delete(interests[i2])
+      } catch (_) {}
+    }
+  } catch (_) {}
+
+  // 3) Imóveis do usuário (properties) — apresentações apontam para elas.
+  try {
+    var props = app.findRecordsByFilter('properties', 'user_id = {:uid}', '', 500, 0, {
+      uid: userId,
+    })
+    var propIds = []
+    for (var p = 0; p < props.length; p++) {
+      propIds.push(props[p].id)
+    }
+    // Apresentações ligadas a esses imóveis.
+    for (var pi = 0; pi < propIds.length; pi++) {
+      try {
+        var presByProp = app.findRecordsByFilter(
+          'presentations',
+          'property_id = {:pid}',
+          '',
+          500,
+          0,
+          { pid: propIds[pi] },
+        )
+        for (var a = 0; a < presByProp.length; a++) {
           try {
-            app.delete(rows[i])
-            removed[key]++
+            app.delete(presByProp[a])
           } catch (_) {}
         }
       } catch (_) {}
+      try {
+        app.delete(props[pi])
+      } catch (_) {}
     }
+  } catch (_) {}
 
-    // Favoritos primeiro (referenciam interests/properties), depois vínculos diretos.
-    deleteAll('favorites', 'user_id = {:uid}', { uid: id }, 'favorites')
-    deleteAll('presentations', 'interest_owner_id = {:uid}', { uid: id }, 'presentations')
-    deleteAll('presentations', 'broker_id = {:uid}', { uid: id }, 'presentations')
-    deleteAll('messages', 'sender_id = {:uid}', { uid: id }, 'messages')
-    deleteAll('chats', 'buyer_id = {:uid}', { uid: id }, 'chats')
-    deleteAll('chats', 'broker_id = {:uid}', { uid: id }, 'chats')
-    deleteAll('interests', 'user_id = {:uid}', { uid: id }, 'interests')
-    deleteAll('properties', 'user_id = {:uid}', { uid: id }, 'properties')
-
+  // 4) Apresentações restantes em que o usuário aparece (como comprador ou
+  //    corretor) — imóveis de terceiros.
+  var presFilters = ['interest_owner_id = {:uid}', 'broker_id = {:uid}']
+  for (var f = 0; f < presFilters.length; f++) {
     try {
-      app.delete(record)
-    } catch (err) {
-      throw new BadRequestError(
-        'Não foi possível excluir o usuário: ' + String((err && err.message) || err || ''),
-      )
+      var myPres = app.findRecordsByFilter('presentations', presFilters[f], '', 500, 0, {
+        uid: userId,
+      })
+      for (var mp = 0; mp < myPres.length; mp++) {
+        try {
+          app.delete(myPres[mp])
+        } catch (_) {}
+      }
+    } catch (_) {}
+  }
+
+  // 5) Mensagens enviadas pelo usuário + chats em que participa.
+  try {
+    var myMsgs = app.findRecordsByFilter('messages', 'sender_id = {:uid}', '', 500, 0, {
+      uid: userId,
+    })
+    for (var m = 0; m < myMsgs.length; m++) {
+      try {
+        app.delete(myMsgs[m])
+      } catch (_) {}
     }
-    return e.json(200, { deleted: true, removed: removed })
-  },
-  (e) => {
-    if (!e.auth) {
-      throw new UnauthorizedError('Faça login para acessar a gestão de usuários.')
+  } catch (_) {}
+
+  try {
+    var chats = app.findRecordsByFilter(
+      'chats',
+      'buyer_id = {:uid} || broker_id = {:uid}',
+      '',
+      500,
+      0,
+      { uid: userId },
+    )
+    var chatIds = []
+    for (var c = 0; c < chats.length; c++) {
+      chatIds.push(chats[c].id)
     }
-    if (!e.hasSuperuserAuth() && e.auth.getString('profile') !== 'admin') {
-      throw new ForbiddenError('Acesso restrito a administradores.')
+    // Mensagens restantes dessas conversas (as do outro participante também
+    // não podem sobrar órfãs de um chat apagado).
+    for (var ci = 0; ci < chatIds.length; ci++) {
+      try {
+        var chatMsgs = app.findRecordsByFilter('messages', 'chat_id = {:cid}', '', 500, 0, {
+          cid: chatIds[ci],
+        })
+        for (var cm = 0; cm < chatMsgs.length; cm++) {
+          try {
+            app.delete(chatMsgs[cm])
+          } catch (_) {}
+        }
+      } catch (_) {}
+      try {
+        app.delete(chats[ci])
+      } catch (_) {}
     }
-    return e.next()
-  },
-)
+  } catch (_) {}
+
+  // 6) Favoritos.
+  try {
+    var favs = app.findRecordsByFilter('favorites', 'user_id = {:uid}', '', 500, 0, {
+      uid: userId,
+    })
+    for (var fv = 0; fv < favs.length; fv++) {
+      try {
+        app.delete(favs[fv])
+      } catch (_) {}
+    }
+  } catch (_) {}
+
+  // 7) Por fim, apaga o auth record (login com essas credenciais deixa de existir).
+  try {
+    app.delete(user)
+  } catch (errDelete) {
+    throw new BadRequestError(
+      'Não foi possível excluir a conta: ' +
+        String((errDelete && errDelete.message) || errDelete || ''),
+    )
+  }
+
+  console.log('[conta] usuário ' + userId + ' excluiu a própria conta (dados apagados)')
+
+  return e.json(200, {
+    deleted: true,
+    message: 'Conta excluída com sucesso.',
+  })
+})

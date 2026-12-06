@@ -44,7 +44,6 @@ import {
 import UsersAdminPanel from '@/components/admin/UsersAdminPanel'
 import BackupPanel from '@/components/admin/BackupPanel'
 import { AbuseReportsPanel } from '@/components/admin/AbuseReportsPanel'
-import { getAbuseReports } from '@/services/abuseReports'
 import type { AbuseReportCounts } from '@/services/abuseReports'
 import { ContactEditDialog } from '@/components/admin/ContactEditDialog'
 import { EmailTestDialog } from '@/components/admin/EmailTestDialog'

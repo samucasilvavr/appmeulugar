@@ -354,6 +354,15 @@ export default function ViewPresentationPage() {
         </CardContent>
       </Card>
 
+      {/* DIÁLOGO DE DENÚNCIA DO CORRETOR */}
+      <ReportDialog
+        open={reportOpen}
+        onOpenChange={setReportOpen}
+        reportedId={broker?.id}
+        presentationId={presentation.id}
+        targetName={broker?.name}
+      />
+
       {/* MODAL RECUSAR APRESENTAÇÃO */}
       <Dialog open={rejectModalOpen} onOpenChange={setRejectModalOpen}>
         <DialogContent className="max-w-md">
