@@ -2,7 +2,7 @@ import React, { useEffect, useState, useRef } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '@/hooks/use-auth'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
 import { Badge } from '@/components/ui/badge'
 import { Switch } from '@/components/ui/switch'
 import {
@@ -13,7 +13,13 @@ import {
 } from '@/services/chats'
 import type { ChatRecord, MessageRecord } from '@/types/database'
 import { useToast } from '@/hooks/use-toast'
-import { MessageSquare, Send, ShieldCheck, Lock, Phone } from 'lucide-react'
+import { MessageSquare, Send, ShieldCheck, Lock, Phone, Flag } from 'lucide-react'
+import { ReportDialog } from '@/components/ReportDialog'
+
+/** Limite de tamanho de mensagem (espelha o limite server-side do hook). */
+const MESSAGE_MAX_LENGTH = 2000
+/** Mínimo de ms entre envios (proteção simples contra flood, espelha o hook). */
+const SEND_INTERVAL_MS = 5000
 
 export default function ChatPage() {
   const { user, isAuthenticated } = useAuth()
@@ -27,6 +33,8 @@ export default function ChatPage() {
   const [inputText, setInputText] = useState('')
   const [loading, setLoading] = useState(true)
   const [sending, setSending] = useState(false)
+  const [reportOpen, setReportOpen] = useState(false)
+  const [lastSentAt, setLastSentAt] = useState(0)
 
   const messagesEndRef = useRef<HTMLDivElement>(null)
 
@@ -84,18 +92,46 @@ export default function ChatPage() {
   const handleSendMessage = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!inputText.trim() || !activeChat || !user) return
+    const text = inputText.trim()
+
+    // Limite de tamanho (reforçado server-side no hook message_guard).
+    if (text.length > MESSAGE_MAX_LENGTH) {
+      toast({
+        title: 'Mensagem muito longa',
+        description: `O limite é de ${MESSAGE_MAX_LENGTH} caracteres (a sua tem ${text.length}).`,
+        variant: 'destructive',
+      })
+      return
+    }
+
+    // Proteção simples contra flood (o servidor também valida).
+    if (Date.now() - lastSentAt < SEND_INTERVAL_MS) {
+      toast({
+        title: 'Aguarde um instante',
+        description:
+          'Você está enviando mensagens rápido demais. Tente novamente em alguns segundos.',
+        variant: 'destructive',
+      })
+      return
+    }
 
     setSending(true)
-    const textToSend = inputText.trim()
     setInputText('')
+    setLastSentAt(Date.now())
 
     try {
-      const newMsg = await sendMessage(activeChat.id, user.id, textToSend)
+      const newMsg = await sendMessage(activeChat.id, user.id, text)
       setMessages((prev) => [...prev, newMsg])
       scrollToBottom()
     } catch (err) {
       console.error('Error sending message:', err)
-      toast({ title: 'Erro ao enviar mensagem', variant: 'destructive' })
+      setInputText(text)
+      toast({
+        title: 'Erro ao enviar mensagem',
+        description:
+          'Aguarde alguns segundos antes de tentar novamente ou reduza o tamanho do texto.',
+        variant: 'destructive',
+      })
     } finally {
       setSending(false)
     }
@@ -226,43 +262,58 @@ export default function ChatPage() {
                   </span>
                 </div>
 
-                {/* SHARE CONTACT PRIVACY CONTROLLER */}
-                {isBuyer ? (
-                  <div className="flex items-center gap-2 bg-background p-2 rounded-lg border shadow-sm">
-                    <div className="space-y-0.5 text-right">
-                      <span className="text-[11px] font-bold text-foreground block">
-                        Compartilhar telefone/e-mail
-                      </span>
-                      <span className="text-[10px] text-muted-foreground block">
-                        {activeChat.share_contact
-                          ? 'Liberado para o corretor'
-                          : 'Oculto e protegido'}
-                      </span>
-                    </div>
-                    <Switch
-                      checked={!!activeChat.share_contact}
-                      onCheckedChange={handleToggleShare}
-                    />
-                  </div>
-                ) : (
-                  <div>
-                    {activeChat.share_contact ? (
-                      <div className="p-2 bg-emerald-50 text-emerald-800 rounded-lg border border-emerald-200 text-[11px] space-y-0.5">
-                        <span className="font-bold flex items-center gap-1">
-                          <Phone className="h-3 w-3" />
-                          Contato autorizado pelo cliente:
+                <div className="flex items-center gap-2 flex-wrap">
+                  {/* SHARE CONTACT PRIVACY CONTROLLER */}
+                  {isBuyer ? (
+                    <div className="flex items-center gap-2 bg-background p-2 rounded-lg border shadow-sm">
+                      <div className="space-y-0.5 text-right">
+                        <span className="text-[11px] font-bold text-foreground block">
+                          Compartilhar telefone/e-mail
                         </span>
-                        <p>{activeChat.expand?.buyer_id?.phone || 'Telefone não informado'}</p>
-                        <p>{activeChat.expand?.buyer_id?.email}</p>
+                        <span className="text-[10px] text-muted-foreground block">
+                          {activeChat.share_contact
+                            ? 'Liberado para o corretor'
+                            : 'Oculto e protegido'}
+                        </span>
                       </div>
-                    ) : (
-                      <div className="p-1.5 bg-muted text-muted-foreground rounded-md text-[10px] flex items-center gap-1">
-                        <Lock className="h-3 w-3 text-primary" />
-                        Contato direto não compartilhado pelo cliente
-                      </div>
-                    )}
-                  </div>
-                )}
+                      <Switch
+                        checked={!!activeChat.share_contact}
+                        onCheckedChange={handleToggleShare}
+                      />
+                    </div>
+                  ) : (
+                    <div>
+                      {activeChat.share_contact ? (
+                        <div className="p-2 bg-emerald-50 text-emerald-800 rounded-lg border border-emerald-200 text-[11px] space-y-0.5">
+                          <span className="font-bold flex items-center gap-1">
+                            <Phone className="h-3 w-3" />
+                            Contato autorizado pelo cliente:
+                          </span>
+                          <p>{activeChat.expand?.buyer_id?.phone || 'Telefone não informado'}</p>
+                          <p>{activeChat.expand?.buyer_id?.email}</p>
+                        </div>
+                      ) : (
+                        <div className="p-1.5 bg-muted text-muted-foreground rounded-md text-[10px] flex items-center gap-1">
+                          <Lock className="h-3 w-3 text-primary" />
+                          Contato direto não compartilhado pelo cliente
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* DENÚNCIA — confidencial, não revela nada ao outro participante */}
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="text-[11px] text-muted-foreground hover:text-destructive h-8 px-2"
+                    onClick={() => setReportOpen(true)}
+                    aria-label={`Denunciar ${otherUser?.name || 'a conversa'}`}
+                  >
+                    <Flag className="h-3.5 w-3.5 mr-1" />
+                    Denunciar
+                  </Button>
+                </div>
               </div>
 
               {/* Messages Area */}
@@ -275,7 +326,6 @@ export default function ChatPage() {
                 ) : (
                   messages.map((m) => {
                     const isMine = m.sender_id === user?.id
-
                     return (
                       <div
                         key={m.id}
@@ -288,7 +338,9 @@ export default function ChatPage() {
                               : 'bg-muted text-foreground border rounded-bl-none'
                           }`}
                         >
-                          <p>{m.text}</p>
+                          {/* Texto renderizado como texto puro — HTML digitado
+                              pelo usuário NUNCA é interpretado (segurança). */}
+                          <p className="whitespace-pre-wrap break-words">{m.text}</p>
                         </div>
                         <span className="text-[10px] text-muted-foreground mt-0.5 px-1">
                           {new Date(m.created).toLocaleTimeString('pt-BR', {
@@ -306,14 +358,29 @@ export default function ChatPage() {
               {/* Send Box */}
               <form
                 onSubmit={handleSendMessage}
-                className="p-3 border-t flex items-center gap-2 bg-card"
+                className="p-3 border-t flex items-end gap-2 bg-card"
               >
-                <Input
-                  placeholder="Digite sua mensagem..."
-                  value={inputText}
-                  onChange={(e) => setInputText(e.target.value)}
-                  className="text-xs h-10 flex-1"
-                />
+                <div className="flex-1">
+                  <Textarea
+                    id="chat-message-input"
+                    aria-label="Mensagem"
+                    placeholder="Digite sua mensagem..."
+                    value={inputText}
+                    onChange={(e) => setInputText(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !e.shiftKey) {
+                        e.preventDefault()
+                        handleSendMessage(e as unknown as React.FormEvent)
+                      }
+                    }}
+                    className="text-xs min-h-[40px] max-h-32 resize-none"
+                    maxLength={MESSAGE_MAX_LENGTH}
+                  />
+                  <p className="text-[10px] text-muted-foreground mt-1 text-right">
+                    {inputText.length}/{MESSAGE_MAX_LENGTH} caracteres · aguarde alguns segundos
+                    entre envios
+                  </p>
+                </div>
                 <Button
                   type="submit"
                   disabled={sending || !inputText.trim()}
@@ -338,6 +405,17 @@ export default function ChatPage() {
           )}
         </div>
       </div>
+
+      {/* Diálogo de denúncia (confidencial) */}
+      {activeChat && (
+        <ReportDialog
+          open={reportOpen}
+          onOpenChange={setReportOpen}
+          chatId={activeChat.id}
+          reportedId={otherUser?.id}
+          targetName={otherUser?.name}
+        />
+      )}
     </div>
   )
 }

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-06T01:22:10.250Z",
+  "generatedAt": "2026-12-06T23:27:24.619Z",
   "collections": [
     {
       "name": "users",
@@ -29,30 +29,21 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate"
-          ]
+          "autodateTriggers": ["onCreate"]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate",
-            "onUpdate"
-          ]
+          "autodateTriggers": ["onCreate", "onUpdate"]
         },
         {
           "name": "profile",
           "type": "select",
           "required": false,
           "system": false,
-          "selectValues": [
-            "interessado",
-            "corretor",
-            "admin"
-          ]
+          "selectValues": ["interessado", "corretor", "admin"]
         },
         {
           "name": "phone",
@@ -101,11 +92,7 @@
           "type": "select",
           "required": false,
           "system": false,
-          "selectValues": [
-            "pendente",
-            "aprovado",
-            "rejeitado"
-          ]
+          "selectValues": ["pendente", "aprovado", "rejeitado"]
         },
         {
           "name": "optout_notifications",
@@ -178,24 +165,14 @@
           "type": "select",
           "required": true,
           "system": false,
-          "selectValues": [
-            "comprar",
-            "alugar"
-          ]
+          "selectValues": ["comprar", "alugar"]
         },
         {
           "name": "property_type",
           "type": "select",
           "required": true,
           "system": false,
-          "selectValues": [
-            "apartamento",
-            "casa",
-            "cobertura",
-            "terreno",
-            "comercial",
-            "rural"
-          ]
+          "selectValues": ["apartamento", "casa", "cobertura", "terreno", "comercial", "rural"]
         },
         {
           "name": "state",
@@ -292,30 +269,21 @@
           "type": "select",
           "required": true,
           "system": false,
-          "selectValues": [
-            "ativo",
-            "pausado",
-            "encerrado"
-          ]
+          "selectValues": ["ativo", "pausado", "encerrado"]
         },
         {
           "name": "created",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate"
-          ]
+          "autodateTriggers": ["onCreate"]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate",
-            "onUpdate"
-          ]
+          "autodateTriggers": ["onCreate", "onUpdate"]
         },
         {
           "name": "is_seed",
@@ -365,24 +333,14 @@
           "type": "select",
           "required": true,
           "system": false,
-          "selectValues": [
-            "comprar",
-            "alugar"
-          ]
+          "selectValues": ["comprar", "alugar"]
         },
         {
           "name": "property_type",
           "type": "select",
           "required": true,
           "system": false,
-          "selectValues": [
-            "apartamento",
-            "casa",
-            "cobertura",
-            "terreno",
-            "comercial",
-            "rural"
-          ]
+          "selectValues": ["apartamento", "casa", "cobertura", "terreno", "comercial", "rural"]
         },
         {
           "name": "state",
@@ -455,30 +413,21 @@
           "type": "select",
           "required": true,
           "system": false,
-          "selectValues": [
-            "ativo",
-            "pausado",
-            "encerrado"
-          ]
+          "selectValues": ["ativo", "pausado", "encerrado"]
         },
         {
           "name": "created",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate"
-          ]
+          "autodateTriggers": ["onCreate"]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate",
-            "onUpdate"
-          ]
+          "autodateTriggers": ["onCreate", "onUpdate"]
         },
         {
           "name": "contact_name",
@@ -562,12 +511,7 @@
           "type": "select",
           "required": true,
           "system": false,
-          "selectValues": [
-            "pendente",
-            "aceita",
-            "recusada",
-            "expirada"
-          ]
+          "selectValues": ["pendente", "aceita", "recusada", "expirada"]
         },
         {
           "name": "rejection_reason",
@@ -586,19 +530,14 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate"
-          ]
+          "autodateTriggers": ["onCreate"]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate",
-            "onUpdate"
-          ]
+          "autodateTriggers": ["onCreate", "onUpdate"]
         }
       ],
       "indexes": [
@@ -614,8 +553,8 @@
         "list": "@request.auth.id != '' && (buyer_id = @request.auth.id || broker_id = @request.auth.id)",
         "view": "@request.auth.id != '' && (buyer_id = @request.auth.id || broker_id = @request.auth.id)",
         "create": "@request.auth.id != ''",
-        "update": "@request.auth.id != '' && (buyer_id = @request.auth.id || broker_id = @request.auth.id)",
-        "delete": "@request.auth.id != '' && (buyer_id = @request.auth.id || broker_id = @request.auth.id)"
+        "update": "@request.auth.id != '' && (buyer_id = @request.auth.id || broker_id = @request.auth.id) && @request.auth.blocked != true",
+        "delete": "@request.auth.id != '' && @request.auth.profile = 'admin'"
       },
       "fields": [
         {
@@ -676,29 +615,21 @@
           "type": "select",
           "required": true,
           "system": false,
-          "selectValues": [
-            "ativo",
-            "arquivado"
-          ]
+          "selectValues": ["ativo", "arquivado"]
         },
         {
           "name": "created",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate"
-          ]
+          "autodateTriggers": ["onCreate"]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate",
-            "onUpdate"
-          ]
+          "autodateTriggers": ["onCreate", "onUpdate"]
         }
       ],
       "indexes": [
@@ -710,9 +641,9 @@
       "name": "messages",
       "type": "base",
       "apiRules": {
-        "list": "@request.auth.id != ''",
-        "view": "@request.auth.id != ''",
-        "create": "@request.auth.id != ''",
+        "list": "@request.auth.id != '' && chat_id.buyer_id = @request.auth.id || chat_id.broker_id = @request.auth.id",
+        "view": "@request.auth.id != '' && chat_id.buyer_id = @request.auth.id || chat_id.broker_id = @request.auth.id",
+        "create": "@request.auth.id != '' && @request.body.sender_id = @request.auth.id && @request.auth.blocked != true && @request.body.text.length <= 2000 && @request.body.text.length > 0",
         "update": "@request.auth.id != '' && sender_id = @request.auth.id",
         "delete": "@request.auth.id != '' && sender_id = @request.auth.id"
       },
@@ -748,24 +679,17 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate"
-          ]
+          "autodateTriggers": ["onCreate"]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate",
-            "onUpdate"
-          ]
+          "autodateTriggers": ["onCreate", "onUpdate"]
         }
       ],
-      "indexes": [
-        "CREATE INDEX idx_msgs_chat ON messages (chat_id, created ASC)"
-      ]
+      "indexes": ["CREATE INDEX idx_msgs_chat ON messages (chat_id, created ASC)"]
     },
     {
       "name": "favorites",
@@ -797,24 +721,17 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate"
-          ]
+          "autodateTriggers": ["onCreate"]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate",
-            "onUpdate"
-          ]
+          "autodateTriggers": ["onCreate", "onUpdate"]
         }
       ],
-      "indexes": [
-        "CREATE UNIQUE INDEX idx_fav_user_prop ON favorites (user_id, property_id)"
-      ]
+      "indexes": ["CREATE UNIQUE INDEX idx_fav_user_prop ON favorites (user_id, property_id)"]
     },
     {
       "name": "imported_contacts",
@@ -874,30 +791,21 @@
           "type": "select",
           "required": true,
           "system": false,
-          "selectValues": [
-            "autorizado",
-            "pendente",
-            "descadastrado"
-          ]
+          "selectValues": ["autorizado", "pendente", "descadastrado"]
         },
         {
           "name": "created",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate"
-          ]
+          "autodateTriggers": ["onCreate"]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate",
-            "onUpdate"
-          ]
+          "autodateTriggers": ["onCreate", "onUpdate"]
         }
       ],
       "indexes": [
@@ -932,11 +840,7 @@
           "type": "select",
           "required": true,
           "system": false,
-          "selectValues": [
-            "corretor",
-            "interessado",
-            "contato_importado"
-          ]
+          "selectValues": ["corretor", "interessado", "contato_importado"]
         },
         {
           "name": "subject",
@@ -963,11 +867,7 @@
           "type": "select",
           "required": true,
           "system": false,
-          "selectValues": [
-            "enviado",
-            "falha",
-            "descadastrado"
-          ]
+          "selectValues": ["enviado", "falha", "descadastrado"]
         },
         {
           "name": "details",
@@ -980,19 +880,14 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate"
-          ]
+          "autodateTriggers": ["onCreate"]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate",
-            "onUpdate"
-          ]
+          "autodateTriggers": ["onCreate", "onUpdate"]
         }
       ],
       "indexes": []
@@ -1049,24 +944,30 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate"
-          ]
+          "autodateTriggers": ["onCreate"]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate",
-            "onUpdate"
-          ]
+          "autodateTriggers": ["onCreate", "onUpdate"]
         }
       ],
-      "indexes": [
-        "CREATE UNIQUE INDEX idx_email_templates_slug ON email_templates (slug)"
-      ]
+      "indexes": ["CREATE UNIQUE INDEX idx_email_templates_slug ON email_templates (slug)"]
+    },
+    {
+      "name": "abuse_reports",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != '' && @request.auth.profile = 'admin'",
+        "view": null,
+        "create": null,
+        "update": "@request.auth.id != '' && @request.auth.profile = 'admin'",
+        "delete": null
+      },
+      "fields": [],
+      "indexes": []
     }
   ]
 }
