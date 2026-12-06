@@ -61,6 +61,7 @@ export interface PropertyRecord {
   images?: string[]
   photos_urls?: string | string[]
   status: Status
+  expires_at?: string
   created: string
   updated: string
   expand?: {

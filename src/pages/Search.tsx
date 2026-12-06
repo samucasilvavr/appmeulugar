@@ -164,9 +164,9 @@ export default function SearchPage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
+      <div className="grid grid-cols-1 lg:grid-cols-4 gap-8 items-start">
         {/* FILTERS SIDEBAR */}
-        <aside className="lg:col-span-1 space-y-6 bg-card p-5 rounded-xl border h-fit sticky top-20 shadow-sm">
+        <aside className="lg:col-span-1 space-y-6 bg-card p-5 rounded-xl border shadow-sm">
           <div className="flex items-center justify-between pb-3 border-b">
             <span className="text-xs font-bold uppercase tracking-wider text-foreground flex items-center gap-1.5">
               <SlidersHorizontal className="h-4 w-4 text-primary" />

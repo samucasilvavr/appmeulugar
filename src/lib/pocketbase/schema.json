@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-06T00:32:26.360Z",
+  "generatedAt": "2026-12-06T01:09:43.168Z",
   "collections": [
     {
       "name": "users",
@@ -288,6 +288,12 @@
         {
           "name": "is_seed",
           "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "expires_at",
+          "type": "date",
           "required": false,
           "system": false
         }

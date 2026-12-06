@@ -1,4 +1,5 @@
-import React, { useState } from 'react'
+import React, { useRef, useState } from 'react'
+import { compressImage } from '@/lib/imageCompress'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '@/hooks/use-auth'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
@@ -15,6 +16,7 @@ import {
 } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { useToast } from '@/hooks/use-toast'
+import pb from '@/lib/pocketbase/client'
 import { createProperty } from '@/services/properties'
 import { BRAZILIAN_STATES, getCitiesForState, COMMON_FEATURES } from '@/lib/locations'
 import type { Purpose, PropertyType } from '@/types/database'
@@ -60,6 +62,9 @@ export default function PublishPropertyPage() {
   const [parkingSpaces, setParkingSpaces] = useState<string>('1')
   const [selectedFeatures, setSelectedFeatures] = useState<string[]>([])
   const [photoUrlInput, setPhotoUrlInput] = useState<string>('')
+  const [photoFiles, setPhotoFiles] = useState<File[]>([])
+  const [compressing, setCompressing] = useState(false)
+  const photoFileInputRef = useRef<HTMLInputElement | null>(null)
   const [photosList, setPhotosList] = useState<string[]>([
     'https://img.usecurling.com/p/800/600?q=modern%20apartment&color=blue',
     'https://img.usecurling.com/p/800/600?q=living%20room%20interior&color=gray',
@@ -80,7 +85,51 @@ export default function PublishPropertyPage() {
   }
 
   const handleRemovePhoto = (index: number) => {
+    if (index < photosList.length) {
+      // Uma foto enviada por arquivo é mesclada no final da lista — remover a
+      // casa correspondente dos dois arrays mantém os índices alinhados.
+      const fileIndex = index - photosList.length
+      if (fileIndex >= 0) {
+        setPhotoFiles(photoFiles.filter((_, i) => i !== fileIndex))
+      }
+    }
     setPhotosList(photosList.filter((_, i) => i !== index))
+  }
+
+  // Compressão automática: toda foto escolhida é redimensionada/re-encodada
+  // no cliente antes de salvar (mesmo conteúdo visual, arquivo menor).
+  const handlePhotoFilesChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const picked = Array.from(e.target.files || [])
+    e.target.value = ''
+    if (picked.length === 0) return
+
+    setCompressing(true)
+    try {
+      const compressed: File[] = []
+      for (const f of picked) {
+        if (!f.type.startsWith('image/')) {
+          toast({
+            title: 'Arquivo ignorado',
+            description: `${f.name} não é uma imagem.`,
+            variant: 'destructive',
+          })
+          continue
+        }
+        const result = await compressImage(f)
+        compressed.push(result.file)
+      }
+      setPhotoFiles([...photoFiles, ...compressed])
+      setPhotosList([...photosList, ...compressed.map((f) => URL.createObjectURL(f))])
+      toast({
+        title: 'Fotos comprimidas automaticamente',
+        description:
+          compressed.length === 1
+            ? '1 foto otimizada para carregamento rápido.'
+            : `${compressed.length} fotos otimizadas para carregamento rápido.`,
+      })
+    } finally {
+      setCompressing(false)
+    }
   }
 
   const handleNext = () => {
@@ -111,7 +160,7 @@ export default function PublishPropertyPage() {
 
     setLoading(true)
     try {
-      await createProperty({
+      const createdProperty = await createProperty({
         user_id: user.id,
         title,
         description,
@@ -130,9 +179,16 @@ export default function PublishPropertyPage() {
         bathrooms: bathrooms ? Number(bathrooms) : undefined,
         parking_spaces: parkingSpaces ? Number(parkingSpaces) : undefined,
         features: JSON.stringify(selectedFeatures),
-        photos_urls: JSON.stringify(photosList),
+        photos_urls: JSON.stringify(photosList.filter((u) => !u.startsWith('blob:'))),
         status: 'ativo',
       })
+
+      if (photoFiles.length > 0 && createdProperty) {
+        // Upload das fotos comprimidas como arquivos do próprio registro.
+        const formData = new FormData()
+        photoFiles.forEach((f) => formData.append('images', f, f.name))
+        await pb.collection('properties').update(createdProperty.id, formData)
+      }
 
       toast({
         title: 'Imóvel anunciado com sucesso!',
@@ -561,6 +617,29 @@ export default function PublishPropertyPage() {
                   >
                     Adicionar
                   </Button>
+                </div>
+
+                {/* Upload de arquivo local — comprimido antes de salvar */}
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="property-photos-input"
+                    className="flex items-center justify-center gap-2 w-full h-16 rounded-md border border-dashed text-[11px] text-muted-foreground cursor-pointer hover:bg-muted/50 transition-colors"
+                  >
+                    <Camera className="h-4 w-4" />
+                    {compressing
+                      ? 'Comprimindo fotos...'
+                      : 'Ou clique para enviar fotos do dispositivo (JPG, PNG ou WEBP) — comprimidas automaticamente'}
+                  </label>
+                  <input
+                    ref={photoFileInputRef}
+                    id="property-photos-input"
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    multiple
+                    className="sr-only"
+                    disabled={compressing}
+                    onChange={handlePhotoFilesChange}
+                  />
                 </div>
 
                 <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 pt-1">

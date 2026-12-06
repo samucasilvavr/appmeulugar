@@ -179,12 +179,24 @@ export default function BrokerDashboard() {
         description:
           newStatus === 'pausado'
             ? 'O imóvel não aparecerá em buscas públicas.'
-            : 'O imóvel está ativo.',
+            : 'O imóvel está ativo por mais 15 dias (prazo renovado).',
       })
       loadData()
     } catch (err) {
       console.error(err)
     }
+  }
+
+  // Validade: dias restantes do prazo de 15 dias (expires_at vem do backend).
+  const propertyValidity = (prop: PropertyRecord) => {
+    if (!prop.expires_at) return null
+    const expires = new Date(prop.expires_at).getTime()
+    if (Number.isNaN(expires)) return null
+    const now = Date.now()
+    if (expires <= now) return { expired: true as const, daysLeft: 0, label: 'Expirado' }
+    const daysLeft = Math.ceil((expires - now) / (24 * 60 * 60 * 1000))
+    if (daysLeft <= 5) return { expired: false as const, daysLeft, label: `Vence em ${daysLeft}d` }
+    return { expired: false as const, daysLeft, label: `Ativo por ${daysLeft} dias` }
   }
 
   return (
@@ -429,20 +441,38 @@ export default function BrokerDashboard() {
               {properties.map((prop) => (
                 <div key={prop.id} className="space-y-2">
                   <PropertyCard property={prop} />
-                  <div className="flex items-center justify-between px-1">
-                    <Badge
-                      variant={prop.status === 'ativo' ? 'default' : 'secondary'}
-                      className="text-[10px]"
-                    >
-                      {prop.status}
-                    </Badge>
+                  <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+                    <div className="flex items-center gap-1.5">
+                      <Badge
+                        variant={prop.status === 'ativo' ? 'default' : 'secondary'}
+                        className="text-[10px]"
+                      >
+                        {prop.status}
+                      </Badge>
+                      {(() => {
+                        const validity = propertyValidity(prop)
+                        if (!validity) return null
+                        return (
+                          <Badge
+                            variant="outline"
+                            className={`text-[10px] ${
+                              validity.expired
+                                ? 'bg-red-50 text-red-700 border-red-200'
+                                : 'bg-amber-50 text-amber-700 border-amber-200'
+                            }`}
+                          >
+                            {validity.label}
+                          </Badge>
+                        )
+                      })()}
+                    </div>
                     <Button
                       variant="outline"
                       size="sm"
                       onClick={() => handleTogglePropertyStatus(prop)}
                       className="text-xs h-7"
                     >
-                      {prop.status === 'ativo' ? 'Pausar anúncio' : 'Reativar anúncio'}
+                      {prop.status === 'ativo' ? 'Pausar anúncio' : 'Renovar / Reativar'}
                     </Button>
                   </div>
                 </div>
