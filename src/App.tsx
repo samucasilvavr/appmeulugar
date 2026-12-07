@@ -40,6 +40,9 @@ const App = () => (
             <Route path="/login" element={<LoginPage />} />
             <Route path="/cadastro" element={<RegisterPage />} />
             <Route path="/esqueci-senha" element={<ForgotPasswordPage />} />
+            {/* Aliases para os links padrão do PocketBase nos e-mails (funcionam em qualquer domínio) */}
+            <Route path="/verify-email" element={<VerifyEmailPage />} />
+            <Route path="/reset-password" element={<ResetPasswordPage />} />
             <Route path="/verificar-email" element={<VerifyEmailPage />} />
             <Route path="/redefinir-senha" element={<ResetPasswordPage />} />
             <Route path="/perfil" element={<ProfilePage />} />
