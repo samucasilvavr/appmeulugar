@@ -44,6 +44,7 @@ import {
 import UsersAdminPanel from '@/components/admin/UsersAdminPanel'
 import BackupPanel from '@/components/admin/BackupPanel'
 import { AbuseReportsPanel } from '@/components/admin/AbuseReportsPanel'
+import { DeletedAccountsPanel } from '@/components/admin/DeletedAccountsPanel'
 import type { AbuseReportCounts } from '@/services/abuseReports'
 import { ContactEditDialog } from '@/components/admin/ContactEditDialog'
 import { EmailTestDialog } from '@/components/admin/EmailTestDialog'
@@ -72,6 +73,7 @@ import {
   AlertTriangle,
   RotateCcw,
   Flag,
+  UserX,
 } from 'lucide-react'
 
 export default function AdminDashboard() {
@@ -577,6 +579,10 @@ export default function AdminDashboard() {
           <TabsTrigger value="backup" className="text-xs font-semibold gap-1.5">
             <DatabaseBackup className="h-4 w-4 text-rose-600" />
             Backup
+          </TabsTrigger>
+          <TabsTrigger value="excluidas" className="text-xs font-semibold gap-1.5">
+            <UserX className="h-4 w-4 text-slate-500" />
+            Contas Excluídas
           </TabsTrigger>
         </TabsList>
 
@@ -1271,6 +1277,11 @@ export default function AdminDashboard() {
         {/* TAB 7: BACKUP */}
         <TabsContent value="backup" className="space-y-4">
           <BackupPanel />
+        </TabsContent>
+
+        {/* TAB: CONTAS EXCLUÍDAS — histórico LGPD (só leitura + limpeza) */}
+        <TabsContent value="excluidas" className="space-y-4">
+          <DeletedAccountsPanel />
         </TabsContent>
       </Tabs>
     </div>

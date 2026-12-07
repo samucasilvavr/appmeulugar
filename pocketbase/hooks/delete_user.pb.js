@@ -1,7 +1,7 @@
 // Exclusão de conta pelo próprio usuário (LGPD) — rota AUTENTICADA.
 //
 //   POST /backend/v1/appmeulugar/account/delete
-//   body: { password }  (senha atual do usuário — confirma a identidade)
+//   body: { password, reason? }  (senha confirma a identidade; motivo opcional)
 //
 // Regras:
 //  - Recusa usuários profile='admin' (contas administrativas só saem pelo painel).
@@ -194,7 +194,53 @@ routerAdd('POST', '/backend/v1/appmeulugar/account/delete', (e) => {
     }
   } catch (_) {}
 
-  // 7) Por fim, apaga o auth record (login com essas credenciais deixa de existir).
+  // 7) Registra o histórico LGPD da exclusão (deleted_accounts_log) — ANTES de
+  //    apagar o auth record, quando ainda dá para ler os campos do usuário.
+  //    Falha ao gravar o log NÃO impede a exclusão (try/catch). Nada de e-mail,
+  //    telefone ou dados de contato: só perfil, estado/cidade e o motivo
+  //    informado; o nome vai anonimizado (primeiro nome + inicial).
+  try {
+    var isSeed = false
+    try {
+      isSeed = user.getBool('is_seed')
+    } catch (_) {}
+    if (!isSeed) {
+      var logsCol = app.findCollectionByNameOrId('deleted_accounts_log')
+      var logRec = new Record(logsCol)
+      logRec.set('profile', user.getString('profile') === 'corretor' ? 'corretor' : 'interessado')
+      logRec.set('state', user.getString('state'))
+      logRec.set('city', user.getString('city'))
+      var reasonText = String(body.reason || '').trim()
+      if (reasonText.length > 1000) {
+        reasonText = reasonText.substring(0, 1000)
+      }
+      logRec.set('reason', reasonText)
+      // Nome anonimizado (LGPD): primeiro nome + inicial do sobrenome.
+      var rawName = user.getString('name') || ''
+      var anonName = ''
+      if (rawName) {
+        var parts = String(rawName).trim().split(/\s+/)
+        var first = parts[0] || ''
+        var lastInitial = parts.length > 1 ? parts[parts.length - 1].charAt(0) + '.' : ''
+        anonName = (first + (lastInitial ? ' ' + lastInitial : '')).substring(0, 80)
+      }
+      logRec.set('display_name', anonName)
+      var now = new Date()
+      try {
+        logRec.set('excluded_at', now.toISOString().replace('Z', '+00:00'))
+      } catch (_) {
+        logRec.set('excluded_at', now)
+      }
+      app.save(logRec)
+    }
+  } catch (logErr) {
+    console.log(
+      '[conta] não foi possível gravar o log de exclusão: ' +
+        String((logErr && logErr.message) || logErr || ''),
+    )
+  }
+
+  // 8) Por fim, apaga o auth record (login com essas credenciais deixa de existir).
   try {
     app.delete(user)
   } catch (errDelete) {

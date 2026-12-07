@@ -14,11 +14,14 @@ export interface DeleteAccountResult {
   message: string
 }
 
-export async function deleteOwnAccount(password: string): Promise<DeleteAccountResult> {
+export async function deleteOwnAccount(
+  password: string,
+  reason?: string,
+): Promise<DeleteAccountResult> {
   try {
     const res = await pb.send<DeleteAccountResult>('/backend/v1/appmeulugar/account/delete', {
       method: 'POST',
-      body: { password },
+      body: { password, reason: reason || '' },
     })
     return { deleted: !!res.deleted, message: res.message || 'Conta excluída com sucesso.' }
   } catch (err) {

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-07T16:29:39.707Z",
+  "generatedAt": "2026-12-07T17:06:47.965Z",
   "collections": [
     {
       "name": "users",
@@ -968,6 +968,73 @@
       },
       "fields": [],
       "indexes": []
+    },
+    {
+      "name": "deleted_accounts_log",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.profile = 'admin'",
+        "view": "@request.auth.profile = 'admin'",
+        "create": null,
+        "update": null,
+        "delete": "@request.auth.profile = 'admin'"
+      },
+      "fields": [
+        {
+          "name": "profile",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": ["interessado", "corretor"]
+        },
+        {
+          "name": "state",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "city",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "reason",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "display_name",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "excluded_at",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": [
+        "CREATE INDEX idx_deleted_accounts_excluded ON deleted_accounts_log (excluded_at DESC)"
+      ]
     }
   ]
 }

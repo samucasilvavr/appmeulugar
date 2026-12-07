@@ -11,6 +11,7 @@ import { useToast } from '@/hooks/use-toast'
 import { getErrorMessage } from '@/lib/pocketbase/errors'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
 import {
   Dialog,
   DialogContent,
@@ -30,6 +31,7 @@ export function DeleteAccountZone({ isAdmin }: { isAdmin: boolean }) {
   const [open, setOpen] = useState(false)
   const [password, setPassword] = useState('')
   const [confirmWord, setConfirmWord] = useState('')
+  const [reason, setReason] = useState('')
   const [deleting, setDeleting] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
 
@@ -37,6 +39,7 @@ export function DeleteAccountZone({ isAdmin }: { isAdmin: boolean }) {
     if (!open) {
       setPassword('')
       setConfirmWord('')
+      setReason('')
     }
   }, [open])
 
@@ -46,7 +49,7 @@ export function DeleteAccountZone({ isAdmin }: { isAdmin: boolean }) {
     if (!canConfirm) return
     setDeleting(true)
     try {
-      await deleteOwnAccount(password)
+      await deleteOwnAccount(password, reason.trim() || undefined)
       // Conta apagada no servidor — limpa a sessão local e avisa.
       pb.authStore.clear()
       toast({
@@ -149,6 +152,24 @@ export function DeleteAccountZone({ isAdmin }: { isAdmin: boolean }) {
                 className="text-xs h-9"
               />
             </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <label htmlFor="delete-account-reason" className="text-xs font-medium text-foreground">
+              Motivo (opcional)
+            </label>
+            <Textarea
+              id="delete-account-reason"
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              maxLength={1000}
+              rows={3}
+              placeholder="Se quiser, conte por que está saindo — nos ajuda a melhorar."
+              className="text-xs min-h-[70px]"
+            />
+            <p className="text-[10px] text-muted-foreground">
+              O motivo é visível apenas à administração, junto do registro da exclusão.
+            </p>
           </div>
 
           <DialogFooter className="gap-2">
