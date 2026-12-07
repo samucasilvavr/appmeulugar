@@ -1,8 +1,20 @@
-/* Global styles - Theme, font, utilities, animations and global components */
-
-/* CHANGE THE FONT BELOW TO WHATEVER YOU WANT */
 @import url('https://fonts.googleapis.com/css2?family=Roboto:ital,wght@0,100..900;1,100..900&display=swap');
 
+/* Global styles - Theme, font, utilities, animations and global components */
+
+/* Neutraliza o selo "criado com o Skip" injetado pela plataforma (script goskip.dev/skip.js):
+   ele é criado em runtime, fora do React, como um <a> fixo ancorado ao body — nunca com conteúdo
+   do próprio app. A remoção definitiva é o toggle "Esconder Selo Skip" nas Configurações do
+   projeto no painel da Skip; aqui só garantimos que o selo não cubra conteúdo enquanto ele existir. */
+#skip-badge,
+.skip-badge,
+[data-skip-badge],
+[data-skip-branding] {
+  display: none !important;
+  visibility: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
