@@ -28,6 +28,37 @@ export const BRAZILIAN_STATES = [
   { uf: 'TO', name: 'Tocantins' },
 ]
 
+/** Capital de cada UF — sempre presente como primeira cidade da lista. */
+export const STATE_CAPITALS: Record<string, string> = {
+  AC: 'Rio Branco',
+  AL: 'Maceió',
+  AP: 'Macapá',
+  AM: 'Manaus',
+  BA: 'Salvador',
+  CE: 'Fortaleza',
+  DF: 'Brasília',
+  ES: 'Vitória',
+  GO: 'Goiânia',
+  MA: 'São Luís',
+  MT: 'Cuiabá',
+  MS: 'Campo Grande',
+  MG: 'Belo Horizonte',
+  PA: 'Belém',
+  PB: 'João Pessoa',
+  PR: 'Curitiba',
+  PE: 'Recife',
+  PI: 'Teresina',
+  RJ: 'Rio de Janeiro',
+  RN: 'Natal',
+  RS: 'Porto Alegre',
+  RO: 'Porto Velho',
+  RR: 'Boa Vista',
+  SC: 'Florianópolis',
+  SP: 'São Paulo',
+  SE: 'Aracaju',
+  TO: 'Palmas',
+}
+
 export const POPULAR_CITIES_BY_STATE: Record<string, string[]> = {
   SP: [
     'São Paulo',
@@ -86,7 +117,10 @@ export const POPULAR_CITIES_BY_STATE: Record<string, string[]> = {
 }
 
 export function getCitiesForState(stateUf: string): string[] {
-  return POPULAR_CITIES_BY_STATE[stateUf] || ['Capital', 'Outras cidades']
+  const known = POPULAR_CITIES_BY_STATE[stateUf]
+  if (known && known.length > 0) return known
+  const capital = STATE_CAPITALS[stateUf]
+  return capital ? [capital] : []
 }
 
 export const COMMON_FEATURES = [

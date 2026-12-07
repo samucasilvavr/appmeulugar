@@ -5,9 +5,10 @@ export async function getInterests(
   filter = '',
   sort = '-created',
   limit = 50,
+  page = 1,
 ): Promise<InterestRecord[]> {
   try {
-    const records = await pb.collection('interests').getList<InterestRecord>(1, limit, {
+    const records = await pb.collection('interests').getList<InterestRecord>(page, limit, {
       filter,
       sort,
       expand: 'user_id',
@@ -17,6 +18,21 @@ export async function getInterests(
     console.error('getInterests error:', err)
     return []
   }
+}
+
+/** Lista bruta paginada (com totalItems) — usada pela busca pública. */
+export async function getInterestsPaged(
+  page: number,
+  perPage: number,
+  filter = '',
+  sort = '-created',
+): Promise<{ items: InterestRecord[]; totalItems: number }> {
+  const records = await pb.collection('interests').getList<InterestRecord>(page, perPage, {
+    filter,
+    sort,
+    expand: 'user_id',
+  })
+  return { items: records.items, totalItems: records.totalItems }
 }
 
 export async function getInterestById(id: string): Promise<InterestRecord | null> {

@@ -5,10 +5,30 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sh
 import { PropertyCard } from '@/components/PropertyCard'
 import { InterestCard } from '@/components/InterestCard'
 import { SearchFilters } from '@/components/SearchFilters'
-import { getProperties } from '@/services/properties'
-import { getInterests } from '@/services/interests'
+import { getPropertiesPaged } from '@/services/properties'
+import { getInterestsPaged } from '@/services/interests'
 import type { PropertyRecord, InterestRecord } from '@/types/database'
 import { getCitiesForState } from '@/lib/locations'
+
+// Busca pública carrega TODAS as páginas de resultados ativos (não só as
+// primeiras N) — senão capitais fora do recorte -created ficam sem resultados.
+const FETCH_PAGE_SIZE = 200
+
+async function fetchAllActive<T>(
+  fetchPage: (page: number, perPage: number) => Promise<{ items: T[]; totalItems: number }>,
+): Promise<T[]> {
+  const first = await fetchPage(1, FETCH_PAGE_SIZE)
+  const items = [...first.items]
+  const totalPages = Math.min(
+    Math.ceil(first.totalItems / FETCH_PAGE_SIZE),
+    Math.ceil(1000 / FETCH_PAGE_SIZE),
+  )
+  for (let page = 2; page <= totalPages; page++) {
+    const next = await fetchPage(page, FETCH_PAGE_SIZE)
+    items.push(...next.items)
+  }
+  return items
+}
 import { SlidersHorizontal, Building2, HeartHandshake } from 'lucide-react'
 
 export default function SearchPage() {
@@ -39,8 +59,8 @@ export default function SearchPage() {
       setLoading(true)
       try {
         const [propsData, interestsData] = await Promise.all([
-          getProperties('status = "ativo"', '-created', 100),
-          getInterests('status = "ativo"', '-created', 100),
+          fetchAllActive((p, pp) => getPropertiesPaged(p, pp, 'status = "ativo"', '-created')),
+          fetchAllActive((p, pp) => getInterestsPaged(p, pp, 'status = "ativo"', '-created')),
         ])
         setProperties(propsData)
         setInterests(interestsData)
