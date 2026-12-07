@@ -155,6 +155,38 @@ export async function adminDeleteUser(id: string): Promise<AdminDeleteResult> {
   }
 }
 
+// ---------- Reenvio do e-mail de confirmação (verificação de conta) ----------
+// Rotas em pocketbase/hooks/resend_verification.pb.js (somente admin).
+
+export interface ResendVerificationResult {
+  total: number
+  sent: number
+  failed: number
+}
+
+export async function resendVerificationEmail(id: string): Promise<void> {
+  try {
+    await pb.send(`/backend/v1/appmeulugar/admin/users/${id}/resend-verification`, {
+      method: 'POST',
+    })
+  } catch (err) {
+    console.error('resendVerificationEmail error:', err)
+    throw new Error(getErrorMessage(err))
+  }
+}
+
+export async function resendAllVerificationEmails(): Promise<ResendVerificationResult> {
+  try {
+    return await pb.send<ResendVerificationResult>(
+      '/backend/v1/appmeulugar/admin/verification/resend-all',
+      { method: 'POST' },
+    )
+  } catch (err) {
+    console.error('resendAllVerificationEmails error:', err)
+    throw new Error(getErrorMessage(err))
+  }
+}
+
 // ---------- Templates de e-mail editáveis (coleção email_templates) ----------
 
 export async function getEmailTemplates(): Promise<EmailTemplateRecord[]> {

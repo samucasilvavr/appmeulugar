@@ -38,10 +38,13 @@ import {
   adminSetUserBlocked,
   adminUpdateUser,
   getAllUsers,
+  resendVerificationEmail,
   type AdminManagedProfile,
   type AdminUserRecord,
 } from '@/services/admin'
+import { ResendVerificationAllDialog } from '@/components/admin/ResendVerificationAllDialog'
 import {
+  Mail,
   ShieldCheck,
   UserCog,
   UserPlus,
@@ -146,6 +149,8 @@ export default function UsersAdminPanel() {
   const [blockTarget, setBlockTarget] = useState<AdminUserRecord | null>(null)
   const [blockBusy, setBlockBusy] = useState(false)
   const [approvingId, setApprovingId] = useState<string | null>(null)
+  const [resendingId, setResendingId] = useState<string | null>(null)
+  const [resendAllOpen, setResendAllOpen] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<AdminUserRecord | null>(null)
   const [deleteConfirmText, setDeleteConfirmText] = useState('')
   const [deleteBusy, setDeleteBusy] = useState(false)
@@ -299,6 +304,28 @@ export default function UsersAdminPanel() {
       setApprovingId(null)
     }
   }
+
+  // Reenvia o e-mail de confirmação de conta a um usuário não verificado.
+  const handleResendOne = async (u: AdminUserRecord) => {
+    setResendingId(u.id)
+    try {
+      await resendVerificationEmail(u.id)
+      toast({
+        title: 'E-mail enviado',
+        description: `A confirmação de conta foi reenviada para ${u.email}.`,
+      })
+    } catch (err) {
+      toast({
+        title: 'Erro ao reenviar verificação',
+        description: getErrorMessage(err),
+        variant: 'destructive',
+      })
+    } finally {
+      setResendingId(null)
+    }
+  }
+
+  const unverifiedCount = users.filter((u) => !u.verified).length
 
   const handleToggleBlock = async () => {
     if (!blockTarget) return
@@ -585,6 +612,17 @@ export default function UsersAdminPanel() {
               <Button variant="outline" size="sm" onClick={loadUsers} className="h-8 text-xs">
                 <RefreshCw className="h-3.5 w-3.5" />
               </Button>
+              {unverifiedCount > 0 && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setResendAllOpen(true)}
+                  className="h-8 text-xs"
+                >
+                  <Mail className="h-3.5 w-3.5 mr-1" />
+                  Reenviar a todos não verificados ({unverifiedCount})
+                </Button>
+              )}
               <Button
                 size="sm"
                 onClick={() => {
@@ -708,6 +746,23 @@ export default function UsersAdminPanel() {
                             <CheckCircle2 className="h-3.5 w-3.5" />
                           )}
                           Aprovar
+                        </Button>
+                      )}
+                      {!u.verified && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => handleResendOne(u)}
+                          disabled={resendingId === u.id}
+                          title="Reenviar o e-mail de confirmação de conta"
+                          className="h-7 text-[11px] w-fit px-2"
+                        >
+                          {resendingId === u.id ? (
+                            <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Mail className="h-3.5 w-3.5" />
+                          )}
+                          Reenviar verificação
                         </Button>
                       )}
                       <Button
@@ -906,6 +961,13 @@ export default function UsersAdminPanel() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Reenvio de verificação em massa */}
+      <ResendVerificationAllDialog
+        open={resendAllOpen}
+        onOpenChange={setResendAllOpen}
+        count={unverifiedCount}
+      />
 
       {/* Create dialog */}
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
