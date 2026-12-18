@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-07T17:06:47.965Z",
+  "generatedAt": "2026-12-18T20:50:17.367Z",
   "collections": [
     {
       "name": "users",
@@ -1034,6 +1034,100 @@
       ],
       "indexes": [
         "CREATE INDEX idx_deleted_accounts_excluded ON deleted_accounts_log (excluded_at DESC)"
+      ]
+    },
+    {
+      "name": "email_queue",
+      "type": "base",
+      "apiRules": {
+        "list": null,
+        "view": null,
+        "create": null,
+        "update": null,
+        "delete": null
+      },
+      "fields": [
+        {
+          "name": "recipient_email",
+          "type": "email",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "recipient_name",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "recipient_type",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": ["corretor", "contato_importado"]
+        },
+        {
+          "name": "notification_type",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": ["match_demanda", "geral"]
+        },
+        {
+          "name": "interest_id",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "state",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "status",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": ["pendente", "processando", "falha", "cancelado"]
+        },
+        {
+          "name": "attempts",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "last_error",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "queued_at",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": [
+        "CREATE INDEX idx_email_queue_status_queued ON email_queue (status, queued_at)",
+        "CREATE INDEX idx_email_queue_interest ON email_queue (interest_id)"
       ]
     }
   ]

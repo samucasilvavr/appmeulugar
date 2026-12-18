@@ -117,7 +117,7 @@ export default function TermsPage() {
                   </th>
                   <td className="py-2 pr-4">CRECI válido (verificação obrigatória)</td>
                   <td className="py-2 pr-4">Visualizar demandas e enviar apresentações</td>
-                  <td className="py-2">Gratuito no lançamento</td>
+                  <td className="py-2">Gratuito</td>
                 </tr>
               </tbody>
             </table>
